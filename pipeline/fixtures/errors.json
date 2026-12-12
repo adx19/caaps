@@ -1,0 +1,22 @@
+{
+  "rate": {
+    "status": 429,
+    "error": {
+      "code": "rate_limit_exceeded",
+      "message": "You have exceeded the per-minute or per-second request or token limit."
+    }
+  },
+  "quota": {
+    "status": 429,
+    "error": { "code": "quota_exceeded", "message": "You have exceeded your daily quota." }
+  },
+  "server": {
+    "status": 503,
+    "error": { "code": "unavailable", "message": "The model is overloaded." }
+  },
+  "network": { "message": "fetch failed" },
+  "badRequest": {
+    "status": 400,
+    "error": { "code": "invalid_request", "message": "Invalid schema." }
+  }
+}

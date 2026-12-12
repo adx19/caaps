@@ -1,0 +1,5 @@
+{
+  "notJson": "Sure! The answer is C.",
+  "wrongShape": "{\"answer\":\"E\",\"confidence\":\"high\"}",
+  "good": "{\"answer\":\"C\",\"confidence\":\"high\",\"working\":\"Section 149(1)(a): a public company needs at least three directors.\",\"flags\":[],\"flag_note\":\"\"}"
+}
