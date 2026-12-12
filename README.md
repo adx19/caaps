@@ -1,0 +1,97 @@
+# CAAPS
+
+CAAPS (CA Assessment Preparation Site) offers free mock and practice MCQ tests for ICAI CA Intermediate students. A mock result is the "CAAPS score".
+
+Questions are original. They are written by AI (Google Gemini) **offline**, in the question pipeline in this repo, then checked by a second, blind AI pass and by code before anyone sees them. The site itself uses no AI. Past ICAI papers are used privately, only to measure topic weightage, difficulty and style; they are never reproduced or served. CAAPS is not affiliated with ICAI.
+
+This repo currently holds the offline question pipeline. The web app is added later in the same repo.
+
+## Requirements
+
+- [Vite+](https://viteplus.dev/guide/) (`vp`), which provides Node (version in `.node-version`) and pnpm (version in `packageManager`).
+- A Google AI Studio API key (free tier).
+- The ICAI reference PDFs in a folder outside the repo (default `../reference`).
+
+## Setup
+
+```sh
+vp install
+cp .env.example .env    # then fill in GEMINI_API_KEY
+pnpm verify             # format, lint, type check and tests
+```
+
+`.env` settings (validated when a command starts):
+
+| Name             | Default        | What                                                                    |
+| ---------------- | -------------- | ----------------------------------------------------------------------- |
+| `GEMINI_API_KEY` | none           | Google AI Studio key. Needed by taxonomy, tag, concepts, gen and check. |
+| `REFERENCE_DIR`  | `../reference` | ICAI PDFs, read only.                                                   |
+| `CONTENT_DIR`    | `../content`   | Everything the pipeline writes. Never committed.                        |
+
+Expected reference layout: `Application Notice.pdf`, `MTP/MTP.pdf` (Group I mock test papers), and one folder per paper (`P1-Accounting`, `P2-Law`, `P3-Taxation`) with `Initial-Pages*.pdf`, past MCQ papers named like `P2-Sep-2026.pdf`, `RTP-Jan-2027.pdf`, and for P3 `P3A-Statutory-Update-May-2026.pdf`.
+
+## Pipeline commands
+
+Run in this order per paper. Every command that calls Gemini saves its progress after each call: run it again to continue. Calls are paced under the free-tier rate (setting in `pipeline/config.ts`), rate limits are retried with backoff, and when the daily quota runs out the command stops and says when to resume.
+
+| Command                                                        | What it does                                                                                                                                                                                              | Writes to `CONTENT_DIR`                     |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `pnpm taxonomy --paper P2`                                     | Reads the study material's initial pages into a chapter tree (codes `P2.C03`, units `P2.C03.2`; P3 chapters carry section IT or GST, GST numbering continues after Income-tax). Review it before tagging. | `taxonomy/P2.json`                          |
+| `pnpm tag --paper P2`                                          | Tags every past MCQ paper and the paper's part of the MTP (topic, marks, case, difficulty, skill). Private.                                                                                               | `tags/P2/*.json`                            |
+| `pnpm blueprint --paper P2`                                    | Pure code: topic weights, difficulty mix, calculation share, cases per mock and case size (from the MTP), P3 IT/GST split (from the MTP). Prints a summary.                                               | `blueprints/P2.json`                        |
+| `pnpm concepts --paper P2`                                     | Concept list per chapter from the applicability notice, the RTP, the P3 statutory update and the taxonomy.                                                                                                | `concepts/P2/*.json`                        |
+| `pnpm gen --paper P2 --count 5 --cases 1`                      | One batch: `--count` standalone questions plus `--cases` case sets. Slots follow the blueprint and skip "uncertain" concepts and concepts used before; key letters are balanced.                          | `batches/P2-B001.json`                      |
+| `pnpm check --batch P2-B001`                                   | Code checks, blind verifier, calculation check and near-duplicate check (see below).                                                                                                                      | `checks/P2-B001.json`, `reports/P2-B001.md` |
+| `pnpm approve --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007` | Moves held questions to passed after you read them.                                                                                                                                                       | updates the check file and report           |
+| `pnpm mocks --paper P2 --count 3`                              | Named mocks from passed questions; reports what is missing if it cannot build them.                                                                                                                       | `mocks/P2/mock-01.json`                     |
+
+### What `check` decides
+
+- Code checks: schema, four distinct options, no "all/none of the above", topic exists in the taxonomy, section set for P3, applicable attempt range (P3: `JAN-2027` only), calculation steps (`+ - * / min max round` on named inputs, never `eval`) give the keyed option's value and no other option's, and no near-duplicate of an earlier question of the paper (character trigram similarity at or above `dupThreshold` in `pipeline/config.ts`).
+- Blind verifier: a second Gemini model answers the question without seeing the key.
+- **Passed**: verifier agrees, high confidence, no flags, all code checks pass.
+- **Held**: verifier agrees with medium confidence. Not used until approved.
+- Anything else gets one regeneration with the failure note; if that also fails, the question is **dropped** and the reason goes in the report.
+
+### Named mocks
+
+Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 54 minutes), exact section counts for P3, topic counts within the blueprint's limits (or within 1 of weight x 23), difficulty mix within 2 questions, whole case sets only, and no question that appears in another named mock of the paper.
+
+## Code layout
+
+- `src/lib/schema/`: Zod schemas shared by the pipeline and the app (question, case, batch, blueprint, tags, concepts, check results, mocks).
+- `pipeline/prompts/`: prompt texts with a `prompt_version` header.
+- `pipeline/commands/`: the commands above. `pipeline/lib/`: calculation evaluator, key balancing, near-duplicate scorer, blueprint maths, mock assembler, check rules.
+- `pipeline/gemini.ts`: the only code that calls Gemini. Tests replay recorded replies from `pipeline/fixtures/` and never call the API.
+
+## Maintenance
+
+### Checks
+
+```sh
+pnpm verify        # vp check (format, lint, types) + vp test
+pnpm audit         # must report no known vulnerabilities
+```
+
+### Updating dependencies
+
+```sh
+vp upgrade         # Vite+ itself
+vp outdated
+vp update <package> --latest   # one package or small group at a time, then pnpm verify and pnpm audit
+```
+
+Bump `.node-version` to the current Node LTS and `packageManager` to the current pnpm when updating. Gemini model names and pacing live only in `pipeline/config.ts`; check Google's model list and your AI Studio rate limits before changing them.
+
+### After each ICAI attempt (Jan, May, Sep)
+
+When the attempt's question papers, the next attempt's MTP and RTP, applicability notices and any new study material edition are out:
+
+1. Add the new files to the reference folder; run `pnpm tag` (new files only) and adjust the blueprint: new attempt and version in `pipeline/config.ts`, then `pnpm blueprint`. If ICAI changes the pattern, add a new blueprint version.
+2. Retire questions that are no longer valid (applicable range ends at the old attempt), especially Taxation (from May 2027: Income-tax Act 2025 and Finance Act 2026, so a full Taxation regeneration) and any law or standard amendments. Update the applicability text in `pipeline/config.ts` and rerun `pnpm concepts --force` for changed papers.
+3. Generate, check and load the replacements and top-ups (`pnpm gen`, `pnpm check`, `pnpm approve`), then build new named mocks with `pnpm mocks`.
+4. Fold reported questions and reviewer fixes into prompt improvements (bump `prompt_version`).
+
+### Free tier
+
+Gemini free-tier limits are per Google Cloud project and reset at midnight Pacific time (13:30 IST). Daily request limits are small, so a full paper can take several days of runs; every command resumes where it stopped.
