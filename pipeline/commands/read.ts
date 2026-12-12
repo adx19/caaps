@@ -10,12 +10,11 @@ import {
 import { config, paperConfig } from "../config.ts";
 import { callJson } from "../gemini.ts";
 import { buildBlueprint } from "../lib/blueprint.ts";
+import { topicsFromChapters } from "../lib/taxonomy.ts";
 import { ConceptOut, TagOut, TaxonomyOut } from "../model-schemas.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, list, readJson, writeJson } from "../store.ts";
 import type { Ctx } from "./context.ts";
-
-const pad2 = (n: number) => String(n).padStart(2, "0");
 
 export async function taxonomy(ctx: Ctx, paper: PaperCode, force: boolean) {
   const out = ctx.paths.taxonomy(paper);
@@ -30,9 +29,8 @@ export async function taxonomy(ctx: Ctx, paper: PaperCode, force: boolean) {
     p.sectionFiles ?? list(dir, /^Initial-Pages.*\.pdf$/i).map((file) => ({ file }));
   if (!files.length) throw new Error(`no Initial-Pages*.pdf in ${dir}`);
   const prompt = loadPrompt("taxonomy");
-  const topics: Taxonomy["topics"] = [];
+  const parts: Parameters<typeof topicsFromChapters>[1] = [];
   let edition = "";
-  let offset = 0;
   for (const f of files) {
     const part = path.join(ctx.paths.genWork("taxonomy"), `${paper}-${f.file}.json`);
     const reply =
@@ -51,25 +49,9 @@ export async function taxonomy(ctx: Ctx, paper: PaperCode, force: boolean) {
           });
     writeJson(part, reply);
     edition ||= reply.edition;
-    for (const ch of reply.chapters) {
-      const code = `${paper}.C${pad2(offset + ch.number)}`;
-      topics.push({
-        code,
-        name: ch.name.trim(),
-        level: "chapter",
-        ...(f.section ? { section: f.section } : {}),
-      });
-      for (const u of ch.units)
-        topics.push({
-          code: `${code}.${u.number}`,
-          name: u.name.trim(),
-          level: "unit",
-          ...(f.section ? { section: f.section } : {}),
-        });
-    }
-    // P3: GST chapters continue the numbering after Income-tax so codes stay unique.
-    offset += Math.max(0, ...reply.chapters.map((c) => c.number));
+    parts.push({ ...(f.section ? { section: f.section } : {}), chapters: reply.chapters });
   }
+  const topics = topicsFromChapters(paper, parts);
   const codes = topics.map((t) => t.code);
   const repeated = codes.filter((c, i) => codes.indexOf(c) !== i);
   if (repeated.length) throw new Error(`repeated topic codes from the PDF: ${repeated.join(", ")}`);
