@@ -100,8 +100,13 @@ export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
   const prompt = loadPrompt("tag");
   for (const s of sources) {
     const out = path.join(ctx.paths.tagsDir(paper), `${path.basename(s.file, ".pdf")}.json`);
-    if (exists(out) && !force) {
-      console.log(`skip ${path.basename(s.file)} (done)`);
+    /** Some saved papers hold only Part II (descriptive); this note stops them being asked again. */
+    const noMcqs = path.join(
+      ctx.paths.genWork("tag"),
+      `${paper}-${path.basename(s.file)}.none.json`,
+    );
+    if ((exists(out) || exists(noMcqs)) && !force) {
+      console.log(`skip ${path.basename(s.file)} (done${exists(noMcqs) ? ", no MCQs" : ""})`);
       continue;
     }
     if (!exists(s.file)) throw new Error(`missing ${s.file}`);
@@ -118,6 +123,11 @@ export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
       }),
       docs: [s.file],
     });
+    if (!reply.rows.length) {
+      writeJson(noMcqs, { source: path.basename(s.file), model: config.models.read });
+      console.log(`  no MCQs found (Part II only?); left out of the tags`);
+      continue;
+    }
     const rows: TagRow[] = [];
     let bad = 0;
     for (const r of reply.rows) {
