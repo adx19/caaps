@@ -7,7 +7,8 @@ import {
   type PaperCode,
 } from "../../src/lib/schema/index.ts";
 import { config, paperConfig } from "../config.ts";
-import { callJson } from "../gemini.ts";
+import * as z from "zod";
+import { callJson, type Transport } from "../gemini.ts";
 import { LETTERS } from "../lib/keys.ts";
 import { decide, questionText, ruleChecks } from "../lib/rules.ts";
 import { keyImbalance } from "../lib/keys.ts";
@@ -46,25 +47,46 @@ function earlierPool(ctx: Ctx, paper: PaperCode, batchId: string) {
   return pool;
 }
 
-async function verify(ctx: Ctx, paper: PaperCode, q: Question, scenario: string | null) {
-  const o = q.options;
-  return callJson(ctx.transport(), VerifierResult, {
-    model: config.models.verify,
-    prompt: fill(loadPrompt("verify").text, {
-      attempt: config.attempt,
-      applicability_block: paperConfig(paper).applicability,
-      scenario: scenario ?? "(none)",
-      marks: String(q.marks),
-      stem: q.stem,
-      a: o[0]!,
-      b: o[1]!,
-      c: o[2]!,
-      d: o[3]!,
-    }),
-    docs: [],
-  });
-}
+/** The verifier's reply for one call: one verdict per numbered item. */
+const VerifyOut = z.object({ results: z.array(VerifierResult.extend({ item: z.number().int() })) });
 
+/**
+ * V1, blind: up to verifyPerCall questions per call, numbered from 1 in each call, with no key or
+ * explanation. A question the reply leaves out gets no verdict (undefined) and is checked on the next run.
+ */
+export async function verifyMany(
+  transport: Transport,
+  paper: PaperCode,
+  items: readonly Item[],
+): Promise<(VerifierResult | undefined)[]> {
+  const out: (VerifierResult | undefined)[] = Array.from({ length: items.length }, () => undefined);
+  for (let i = 0; i < items.length; i += config.verifyPerCall) {
+    const chunk = items.slice(i, i + config.verifyPerCall);
+    const text = chunk
+      .map(({ q, scenario }, k) => {
+        const o = q.options;
+        return [
+          `Item ${k + 1}`,
+          `Case (if any): ${scenario ?? "(none)"}`,
+          `Question (${q.marks} marks): ${q.stem}`,
+          `A) ${o[0]}  B) ${o[1]}  C) ${o[2]}  D) ${o[3]}`,
+        ].join("\n");
+      })
+      .join("\n\n");
+    const reply = await callJson(transport, VerifyOut, {
+      model: config.models.verify,
+      prompt: fill(loadPrompt("verify").text, {
+        attempt: config.attempt,
+        applicability_block: paperConfig(paper).applicability,
+        items: text,
+      }),
+      docs: [],
+    });
+    for (const { item, ...v } of reply.results)
+      if (item >= 1 && item <= chunk.length && !out[i + item - 1]) out[i + item - 1] = v;
+  }
+  return out;
+}
 /** One regeneration: G1 for the same slot and key letter, with the failure note appended. */
 async function regenerate(
   ctx: Ctx,
@@ -126,34 +148,59 @@ export async function check(ctx: Ctx, batchId: string) {
     if (done && done.status !== "dropped")
       pool.push({ id: q.local_id, text: questionText(finalQuestion(q, state)) });
   }
-  for (const [n, { q, scenario }] of items.entries()) {
-    if (state.items[q.local_id]) continue;
-    console.log(`check ${n + 1}/${items.length} ${q.local_id}`);
-    let current = q;
-    let regenerated = false;
-    for (;;) {
-      const rules = ruleChecks(current, { topicCodes, pool, dupThreshold: config.dupThreshold });
+  // Rounds: code checks, then one batched V1 pass; questions to regenerate come back in the next round.
+  let round = items
+    .filter(({ q }) => !state.items[q.local_id])
+    .map((it) => ({ ...it, current: it.q, regenerated: false, note: "" }));
+  while (round.length) {
+    const next: typeof round = [];
+    const checked = round.map((it) => {
+      const rules = ruleChecks(it.current, {
+        topicCodes,
+        pool: pool.filter((p) => p.id !== it.q.local_id),
+        dupThreshold: config.dupThreshold,
+      });
       if (!rangeOk) rules.failed.push(`applicable_range: need ${want.from}..${want.to ?? "open"}`);
-      // Code checks first: a question that already fails them is not worth a verifier call.
-      const verifier = rules.failed.length ? null : await verify(ctx, paper, current, scenario);
+      // Tentatively in the pool so later questions in this round are compared with it.
+      if (!rules.failed.length) pool.push({ id: it.q.local_id, text: questionText(it.current) });
+      return { it, rules };
+    });
+    // Code checks first: a question that already fails them is not worth a verifier call.
+    const toVerify = checked.filter((c) => !c.rules.failed.length);
+    console.log(
+      `round: ${round.length} questions, ${toVerify.length} to the verifier (${Math.ceil(toVerify.length / config.verifyPerCall)} calls)`,
+    );
+    const verdicts = await verifyMany(
+      ctx.transport(),
+      paper,
+      toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario })),
+    );
+    for (const { it, rules } of checked) {
+      const id = it.q.local_id;
+      const vi = toVerify.findIndex((c) => c.it === it);
+      const verifier = vi >= 0 ? verdicts[vi]! : null;
+      if (vi >= 0 && !verifier) {
+        console.log(`  ${id}: no verdict returned; checked on the next run`);
+        continue;
+      }
       const d = verifier
-        ? decide(current.correct_index, verifier, rules.failed)
+        ? decide(it.current.correct_index, verifier, rules.failed)
         : { status: "retry" as const, reason: `code checks failed: ${rules.failed.join("; ")}` };
-      if (d.status === "retry" && !regenerated) {
-        console.log(`  regenerating: ${d.reason}`);
-        const next = await regenerate(ctx, paper, current, scenario, d.reason!);
-        regenerated = true;
-        if (typeof next !== "string") {
-          current = next;
+      if (d.status === "retry" && !it.regenerated) {
+        console.log(`  ${id} regenerating: ${d.reason}`);
+        const regen = await regenerate(ctx, paper, it.current, it.scenario, d.reason!);
+        if (typeof regen !== "string") {
+          next.push({ ...it, current: regen, regenerated: true });
           continue;
         }
-        d.reason = `${d.reason} | ${next}`;
+        it.regenerated = true;
+        d.reason = `${d.reason} | ${regen}`;
       }
       const status = d.status === "retry" ? "dropped" : d.status;
       const blind = verifier?.answer ? LETTERS.indexOf(verifier.answer) : null;
-      state.items[q.local_id] = {
+      state.items[id] = {
         status,
-        regenerated,
+        regenerated: it.regenerated,
         reason: d.reason,
         verifier,
         result: {
@@ -161,7 +208,7 @@ export async function check(ctx: Ctx, batchId: string) {
           prompt_version: batch.prompt_version,
           model: batch.model,
           blind_index: blind,
-          blind_agrees: blind === current.correct_index,
+          blind_agrees: blind === it.current.correct_index,
           calc_ok: rules.calc?.ok ?? null,
           calc_value: rules.calc?.value ?? null,
           dup_of: rules.dup?.id ?? null,
@@ -169,13 +216,18 @@ export async function check(ctx: Ctx, batchId: string) {
           checks_passed: rules.passed,
           checks_failed: rules.failed,
         },
-        ...(regenerated && current !== q ? { replacement: current } : {}),
+        ...(it.current !== it.q ? { replacement: it.current } : {}),
       };
-      if (status !== "dropped") pool.push({ id: q.local_id, text: questionText(current) });
-      console.log(`  ${status}${d.reason && status !== "passed" ? `: ${d.reason}` : ""}`);
-      break;
+      const others = pool.filter((p) => p.id !== id);
+      pool.length = 0;
+      pool.push(
+        ...others,
+        ...(status !== "dropped" ? [{ id, text: questionText(it.current) }] : []),
+      );
+      console.log(`  ${id} ${status}${d.reason && status !== "passed" ? `: ${d.reason}` : ""}`);
+      writeJson(ctx.paths.check(batchId), state);
     }
-    writeJson(ctx.paths.check(batchId), state);
+    round = next;
   }
   writeReport(ctx, batch, state);
   console.log(`Report: ${ctx.paths.report(batchId)}`);

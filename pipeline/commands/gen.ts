@@ -39,7 +39,10 @@ const Plan = z.object({
   batch_id: z.string(),
   paper: z.string(),
   slots: z.array(Slot),
-  groups: z.array(z.object({ is_case: z.boolean(), slots: z.array(z.number().int()) })),
+  /** One entry per G1 call: up to casesPerCall case sets (slot lists) or up to standalonePerCall standalone slots. */
+  groups: z.array(
+    z.object({ cases: z.array(z.array(z.number().int())), standalone: z.array(z.number().int()) }),
+  ),
 });
 type Plan = z.infer<typeof Plan>;
 
@@ -126,7 +129,7 @@ export function planSlots(input: {
     });
     return slots.length - 1;
   };
-  const groups: Plan["groups"] = [];
+  const caseSlots: number[][] = [];
   for (let i = 0; i < input.cases; i++) {
     const ch = pickChapter(() => true);
     if (!ch) throw new Error("no concepts left to build a case");
@@ -139,7 +142,7 @@ export function planSlots(input: {
       if (!from) throw new Error(`not enough concepts in ${ch} for a case of ${size}`);
       idx.push(takeSlot(from, j < twos ? 2 : 1));
     }
-    groups.push({ is_case: true, slots: idx });
+    caseSlots.push(idx);
   }
   const singles: number[] = [];
   for (let i = 0; i < input.standalone; i++) {
@@ -147,19 +150,33 @@ export function planSlots(input: {
     if (!ch) throw new Error("no concepts left for standalone questions");
     singles.push(takeSlot(ch, r() < 7 / 23 ? 2 : 1));
   }
-  // P3/P6: a G1 call has one section, so standalone groups are split by section.
-  const bySection = new Map<string, number[]>();
-  for (const s of singles)
-    bySection.set(slots[s]!.section ?? "-", [
-      ...(bySection.get(slots[s]!.section ?? "-") ?? []),
-      s,
-    ]);
-  for (const ids of bySection.values()) {
-    for (let i = 0; i < ids.length; i += config.standalonePerCall)
-      groups.push({ is_case: false, slots: ids.slice(i, i + config.standalonePerCall) });
-  }
+  const groups = groupCalls((i) => slots[i]!.section, singles, caseSlots);
   const keys = balancedKeys(slots.length, r);
   return { slots: slots.map((s, i) => ({ ...s, key: keys[i]! })), groups };
+}
+
+/**
+ * Splits a batch into G1 calls: up to casesPerCall case sets or up to standalonePerCall standalone questions
+ * per call. P3/P6: a call has one section, so cases and standalone questions are grouped by section first.
+ */
+export function groupCalls(
+  sectionOf: (slot: number) => string | undefined,
+  singles: readonly number[],
+  cases: readonly number[][],
+): Plan["groups"] {
+  const bySection = <T>(items: readonly T[], key: (t: T) => string) => {
+    const m = new Map<string, T[]>();
+    for (const it of items) m.set(key(it), [...(m.get(key(it)) ?? []), it]);
+    return [...m.values()];
+  };
+  const groups: Plan["groups"] = [];
+  for (const cs of bySection(cases, (c) => sectionOf(c[0]!) ?? "-"))
+    for (let i = 0; i < cs.length; i += config.casesPerCall)
+      groups.push({ cases: cs.slice(i, i + config.casesPerCall), standalone: [] });
+  for (const ss of bySection(singles, (s) => sectionOf(s) ?? "-"))
+    for (let i = 0; i < ss.length; i += config.standalonePerCall)
+      groups.push({ cases: [], standalone: ss.slice(i, i + config.standalonePerCall) });
+  return groups;
 }
 
 /** Turns one model question into a schema-valid Question, taking topic/marks/difficulty/kind/section from its slot. */
@@ -235,13 +252,25 @@ export function genPrompt(paper: PaperCode, slots: readonly Slot[], task: string
   });
 }
 
-const taskText = (slots: readonly Slot[], isCase: boolean) => {
+const marksText = (slots: readonly Slot[]) => {
   const ones = slots.filter((s) => s.marks === 1).length;
-  const twos = slots.length - ones;
-  return isCase
-    ? `one case scenario with ${slots.length} MCQs: ${twos} of 2 marks, ${ones} of 1 mark`
-    : `${slots.length} standalone MCQs: ${ones} of 1 mark, ${twos} of 2 marks`;
+  return `${ones} of 1 mark, ${slots.length - ones} of 2 marks`;
 };
+
+/** G1 task line for one call; slot_index values are local to the call (cases first, in order). */
+function taskText(slotsOf: (ids: readonly number[]) => Slot[], group: Plan["groups"][number]) {
+  if (!group.cases.length)
+    return `${group.standalone.length} standalone MCQs: ${marksText(slotsOf(group.standalone))}`;
+  let at = 0;
+  const parts = group.cases.map((ids, k) => {
+    const from = at;
+    at += ids.length;
+    return `case ${k + 1} = slot_index ${from}-${at - 1} (${ids.length} MCQs: ${marksText(slotsOf(ids))})`;
+  });
+  return group.cases.length === 1
+    ? `one case scenario with ${parts[0]}`
+    : `${group.cases.length} separate case scenarios, returned in this order: ${parts.join("; ")}`;
+}
 
 export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases: number) {
   const workRoot = path.dirname(ctx.paths.genWork("x"));
@@ -275,20 +304,23 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
   const tags = readTags(ctx, paper);
   const prompt = loadPrompt("gen");
   const replies: z.infer<typeof GenOut>[] = [];
+  const slotsOf = (ids: readonly number[]) => ids.map((i) => plan.slots[i]!);
+  const callSlots = (group: Plan["groups"][number]) => [...group.cases.flat(), ...group.standalone];
   for (const [g, group] of plan.groups.entries()) {
     const file = path.join(ctx.paths.genWork(plan.batch_id), `call-${g + 1}.json`);
     if (exists(file)) {
       replies.push(readJson(file, GenOut));
       continue;
     }
-    const slots = group.slots.map((i) => plan.slots[i]!);
-    console.log(`G1 call ${g + 1}/${plan.groups.length}: ${taskText(slots, group.is_case)}`);
+    const slots = slotsOf(callSlots(group));
+    const task = taskText(slotsOf, group);
+    console.log(`G1 call ${g + 1}/${plan.groups.length}: ${task}`);
     const reply = await callJson(ctx.transport(), GenOut, {
       model: config.models.generate,
       prompt: genPrompt(
         paper,
         slots,
-        taskText(slots, group.is_case),
+        task,
         styleTags(tags, new Set(slots.map((s) => chapterOf(s.topic_code)))),
       ),
       docs: [],
@@ -317,9 +349,10 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
   };
   for (const [g, group] of plan.groups.entries()) {
     const reply = replies[g]!;
-    const slotOf = (local: number) => plan.slots[group.slots[local] ?? -1];
+    const ids = callSlots(group);
+    const slotOf = (local: number) => plan.slots[ids[local] ?? -1];
     const skip = (local: number, reason: string) =>
-      batch.skipped.push({ slot_index: group.slots[local] ?? local, reason });
+      batch.skipped.push({ slot_index: ids[local] ?? local, reason });
     for (const s of reply.skipped) skip(s.slot_index, s.reason);
     const build = (os: QOut[]) => {
       const out: Question[] = [];
@@ -332,11 +365,11 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
       }
       return out;
     };
-    if (group.is_case) {
-      const c = reply.cases[0];
-      if (!c) continue;
+    group.cases.forEach((caseIds, k) => {
+      const c = reply.cases[k];
+      if (!c) return;
       const qs = build(c.questions);
-      const section = plan.slots[group.slots[0]!]!.section;
+      const section = plan.slots[caseIds[0]!]!.section;
       const parsed = Case.safeParse({
         local_id: `${plan.batch_id}-C${String(++cn).padStart(2, "0")}`,
         scenario: c.scenario,
@@ -350,14 +383,13 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
             slot_index: -1,
             reason: `case dropped with ${q.local_id}: ${issues(parsed.error)}`,
           });
-    } else {
-      batch.standalone.push(...build(reply.standalone));
-    }
+    });
+    if (!group.cases.length) batch.standalone.push(...build(reply.standalone));
     const returned = new Set(
       [...reply.standalone, ...reply.cases.flatMap((c) => c.questions)].map((o) => o.slot_index),
     );
     const told = new Set(reply.skipped.map((s) => s.slot_index));
-    group.slots.forEach((_, local) => {
+    ids.forEach((_, local) => {
       if (!returned.has(local) && !told.has(local)) skip(local, "not returned by the generator");
     });
   }
