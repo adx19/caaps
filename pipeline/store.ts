@@ -53,6 +53,8 @@ export function contentPaths(contentDir: string) {
     report: (id: string) => path.join(contentDir, "reports", `${id}.md`),
     mocksDir: (paper: string) => path.join(contentDir, "mocks", paper),
     fileCache: path.join(contentDir, ".work", "uploaded-files.json"),
+    /** Gemini requests per model per Pacific day, for the daily quota. */
+    callLog: path.join(contentDir, ".work", "calls.json"),
   };
 }
 export type Paths = ReturnType<typeof contentPaths>;

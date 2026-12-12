@@ -13,7 +13,8 @@
     "gen": "vpx pipeline/cli.ts gen",
     "check": "vpx pipeline/cli.ts check",
     "approve": "vpx pipeline/cli.ts approve",
-    "mocks": "vpx pipeline/cli.ts mocks"
+    "mocks": "vpx pipeline/cli.ts mocks",
+    "quota": "vpx pipeline/cli.ts quota"
   },
   "dependencies": {
     "@google/genai": "3.9.0",

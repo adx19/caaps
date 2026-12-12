@@ -7,9 +7,14 @@ import type { PaperCode, SectionName } from "../src/lib/schema/index.ts";
 export const config = {
   attempt: "JAN-2027",
   blueprintVersion: 1,
+  /** One model per job; each model has its own free daily quota. */
   models: {
-    /** Taxonomy, tagging and concept lists (long PDF reading). */
-    read: "gemini-3.8-flash",
+    /** Taxonomy (initial pages). */
+    taxonomy: "gemini-3.5-flash-lite",
+    /** R1 tagging of past papers and MTPs (extraction). */
+    tag: "gemini-3.5-flash-lite",
+    /** R2 concept lists. */
+    concepts: "gemini-3.5-flash-lite",
     /** G1 generator. */
     generate: "gemini-3.8-flash",
     /** V1 blind verifier: a different model from the generator, for a more independent second opinion. */
@@ -17,10 +22,45 @@ export const config = {
   },
   /** Requests per minute we allow ourselves per model (kept under the free-tier limit). */
   rpm: { default: 4 } as Record<string, number>,
+  /**
+   * Free-tier requests per day per model, from the AI Studio rate-limit page (null = not known yet: no stop
+   * before Google's own). `pnpm quota` shows today's use. The day resets at midnight Pacific (13:30 IST).
+   */
+  rpd: {
+    "gemini-3.5-flash-lite": null,
+    "gemini-3.8-flash": 20,
+    "gemini-3.6-flash": null,
+  } as Record<string, number | null>,
   /** Character-trigram similarity at or above this marks a near-duplicate. */
   dupThreshold: 0.6,
-  /** Standalone questions per G1 call. */
-  standalonePerCall: 6,
+  /** G1: a call writes up to this many standalone questions, or up to casesPerCall case sets. */
+  standalonePerCall: 10,
+  casesPerCall: 2,
+  /** V1: questions verified per call (each judged on its own). */
+  verifyPerCall: 8,
+  /**
+   * Mock shape for the attempt (23 Qs = 16 x 1 + 7 x 2, 30 marks, 54 min are fixed in the schema). Used until
+   * the attempt's own MTP is tagged; older-pattern papers (15 x 2) never set the shape.
+   * P3: Section A (IT) and Section B (GST) carry 15 MCQ marks each.
+   */
+  pattern: {
+    cases: { min: 1, max: 2 },
+    case_size: { min: 3, max: 6 },
+    sections: {
+      P3: [
+        { name: "IT", questions: 12, marks: 15 },
+        { name: "GST", questions: 11, marks: 15 },
+      ],
+    } as Partial<Record<PaperCode, { name: SectionName; questions: number; marks: number }[]>>,
+  },
+  /**
+   * Mock test paper files in reference\MTP (all Group I papers in one PDF). `attempt` is the exam the
+   * papers were set for: only those for config.attempt set the mock shape; others count for topics and style.
+   */
+  mtps: [
+    { file: "MTP.pdf", source: "model-test-papers-2025", attempt: "MAY-2025", papers: 8 },
+    { file: "MTP1-Jan-2027-Group1.pdf", source: "mtp1-jan-2027", attempt: "JAN-2027", papers: 1 },
+  ],
   papers: {
     P1: {
       name: "Advanced Accounting",
@@ -28,7 +68,7 @@ export const config = {
       edition: "July, 2024",
       applicable: { from: "JAN-2027", to: null },
       applicability:
-        "ICAI study material, July 2024 edition, and the ICAI applicability notice for the January 2027 examination (Accounting Standards and other pronouncements as listed there).",
+        "ICAI study material, July 2024 edition (printed as relevant for May 2026; ICAI lists it for the January 2027 examination): Accounting Standards and other pronouncements as covered there.",
     },
     P2: {
       name: "Corporate and Other Laws",
@@ -36,7 +76,7 @@ export const config = {
       edition: "July, 2024",
       applicable: { from: "JAN-2027", to: null },
       applicability:
-        "ICAI study material, July 2024 edition. Companies Act, 2013 and the other laws in the syllabus as amended up to the cut-off date in the ICAI applicability notice for the January 2027 examination.",
+        "ICAI study material, July 2024 edition (printed as relevant for May 2026; ICAI lists it for the January 2027 examination): Companies Act, 2013 and the other laws in the syllabus as covered there.",
     },
     P3: {
       name: "Taxation",
