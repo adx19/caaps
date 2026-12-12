@@ -34,4 +34,18 @@ describe("topicsFromChapters", () => {
       "P3.C03.1:GST",
     ]);
   });
+
+  it("continues a section split over two files (GST Module 2 numbered 8 onward)", () => {
+    const n = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => ch(from + i));
+    const topics = topicsFromChapters("P3", [
+      { section: "IT", chapters: n(1, 9) },
+      { section: "GST", chapters: n(1, 7) },
+      { section: "GST", chapters: n(8, 15) },
+    ]);
+    expect(topics.map((t) => t.code).slice(-9)).toEqual(
+      Array.from({ length: 9 }, (_, i) => `P3.C${16 + i}`),
+    );
+    expect(topics.filter((t) => t.section === "GST")).toHaveLength(15);
+  });
 });
