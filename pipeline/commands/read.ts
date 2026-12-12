@@ -58,8 +58,8 @@ export async function taxonomy(ctx: Ctx, paper: PaperCode, force: boolean) {
   const tax = Taxonomy.parse({ paper, edition: edition.trim(), topics });
   writeJson(out, tax);
   printTaxonomy(tax);
-  if (!tax.edition.includes(config.edition))
-    console.log(`\nNote: edition read as "${tax.edition}", expected ${config.edition}.`);
+  if (!tax.edition.includes(p.edition))
+    console.log(`\nNote: edition read as "${tax.edition}", expected ${p.edition}.`);
   console.log(`\nWrote ${out}. Review it before running tag.`);
 }
 
