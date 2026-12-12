@@ -1,0 +1,93 @@
+import { parseArgs } from "node:util";
+import { PaperCode } from "../src/lib/schema/index.ts";
+import { check, approve } from "./commands/check.ts";
+import { makeContext } from "./commands/context.ts";
+import { gen } from "./commands/gen.ts";
+import { mocks } from "./commands/mocks.ts";
+import { blueprint, concepts, tag, taxonomy } from "./commands/read.ts";
+import { QuotaStop } from "./gemini.ts";
+
+const USAGE = `Usage (pnpm <command> ...):
+  taxonomy  --paper P1|P2|P3 [--force]
+  tag       --paper P1|P2|P3 [--force]
+  blueprint --paper P1|P2|P3
+  concepts  --paper P1|P2|P3 [--force]
+  gen       --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
+  check     --batch P2-B001
+  approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
+  mocks     --paper P1|P2|P3 --count <named mocks>`;
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    paper: { type: "string" },
+    batch: { type: "string" },
+    ids: { type: "string" },
+    count: { type: "string" },
+    cases: { type: "string", default: "1" },
+    force: { type: "boolean", default: false },
+  },
+});
+
+const need = (v: string | undefined, name: string) => {
+  if (!v) throw new Error(`--${name} is required\n${USAGE}`);
+  return v;
+};
+const paper = () => {
+  const p = PaperCode.safeParse(need(values.paper, "paper"));
+  if (!p.success) throw new Error("--paper must be one of P1..P6");
+  return p.data;
+};
+const int = (v: string | undefined, name: string) => {
+  const n = Number(need(v, name));
+  if (!Number.isInteger(n) || n < 0) throw new Error(`--${name} must be a whole number`);
+  return n;
+};
+const batchId = () => {
+  const b = need(values.batch, "batch");
+  if (!/^P[1-6]-B\d{3}$/.test(b)) throw new Error("--batch looks like P2-B001");
+  return b;
+};
+
+try {
+  const ctx = makeContext();
+  switch (positionals[0]) {
+    case "taxonomy":
+      await taxonomy(ctx, paper(), values.force);
+      break;
+    case "tag":
+      await tag(ctx, paper(), values.force);
+      break;
+    case "blueprint":
+      blueprint(ctx, paper());
+      break;
+    case "concepts":
+      await concepts(ctx, paper(), values.force);
+      break;
+    case "gen":
+      await gen(ctx, paper(), int(values.count, "count"), int(values.cases, "cases"));
+      break;
+    case "check":
+      await check(ctx, batchId());
+      break;
+    case "approve":
+      approve(
+        ctx,
+        batchId(),
+        need(values.ids, "ids")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
+      break;
+    case "mocks":
+      mocks(ctx, paper(), int(values.count, "count"));
+      break;
+    default:
+      console.log(USAGE);
+      process.exitCode = 1;
+  }
+} catch (err) {
+  console.error(err instanceof QuotaStop ? err.message : `Error: ${(err as Error).message}`);
+  process.exitCode = err instanceof QuotaStop ? 2 : 1;
+}

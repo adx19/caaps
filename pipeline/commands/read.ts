@@ -1,0 +1,271 @@
+import path from "node:path";
+import {
+  ConceptList,
+  Taxonomy,
+  TagFile,
+  TagRow,
+  type PaperCode,
+  type SectionName,
+} from "../../src/lib/schema/index.ts";
+import { config, paperConfig } from "../config.ts";
+import { callJson } from "../gemini.ts";
+import { buildBlueprint } from "../lib/blueprint.ts";
+import { ConceptOut, TagOut, TaxonomyOut } from "../model-schemas.ts";
+import { fill, loadPrompt } from "../prompts.ts";
+import { exists, list, readJson, writeJson } from "../store.ts";
+import type { Ctx } from "./context.ts";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+export async function taxonomy(ctx: Ctx, paper: PaperCode, force: boolean) {
+  const out = ctx.paths.taxonomy(paper);
+  if (exists(out) && !force) {
+    console.log(`${out} exists; pass --force to rebuild it.`);
+    printTaxonomy(readJson(out, Taxonomy));
+    return;
+  }
+  const p = paperConfig(paper);
+  const dir = path.join(ctx.env.referenceDir, p.dir);
+  const files: { section?: SectionName; file: string }[] =
+    p.sectionFiles ?? list(dir, /^Initial-Pages.*\.pdf$/i).map((file) => ({ file }));
+  if (!files.length) throw new Error(`no Initial-Pages*.pdf in ${dir}`);
+  const prompt = loadPrompt("taxonomy");
+  const topics: Taxonomy["topics"] = [];
+  let edition = "";
+  let offset = 0;
+  for (const f of files) {
+    const part = path.join(ctx.paths.genWork("taxonomy"), `${paper}-${f.file}.json`);
+    const reply =
+      exists(part) && !force
+        ? readJson(part, TaxonomyOut)
+        : await callJson(ctx.transport(), TaxonomyOut, {
+            model: config.models.read,
+            prompt: fill(prompt.text, {
+              paper,
+              paper_name: p.name,
+              section_note: f.section
+                ? `, Section ${f.section === "IT" ? "A: Income-tax" : "B: Goods and Services Tax"}`
+                : "",
+            }),
+            docs: [path.join(dir, f.file)],
+          });
+    writeJson(part, reply);
+    edition ||= reply.edition;
+    for (const ch of reply.chapters) {
+      const code = `${paper}.C${pad2(offset + ch.number)}`;
+      topics.push({
+        code,
+        name: ch.name.trim(),
+        level: "chapter",
+        ...(f.section ? { section: f.section } : {}),
+      });
+      for (const u of ch.units)
+        topics.push({
+          code: `${code}.${u.number}`,
+          name: u.name.trim(),
+          level: "unit",
+          ...(f.section ? { section: f.section } : {}),
+        });
+    }
+    // P3: GST chapters continue the numbering after Income-tax so codes stay unique.
+    offset += Math.max(0, ...reply.chapters.map((c) => c.number));
+  }
+  const codes = topics.map((t) => t.code);
+  const repeated = codes.filter((c, i) => codes.indexOf(c) !== i);
+  if (repeated.length) throw new Error(`repeated topic codes from the PDF: ${repeated.join(", ")}`);
+  const tax = Taxonomy.parse({ paper, edition: edition.trim(), topics });
+  writeJson(out, tax);
+  printTaxonomy(tax);
+  if (!tax.edition.includes(config.edition))
+    console.log(`\nNote: edition read as "${tax.edition}", expected ${config.edition}.`);
+  console.log(`\nWrote ${out}. Review it before running tag.`);
+}
+
+function printTaxonomy(t: Taxonomy) {
+  console.log(
+    `${t.paper} taxonomy, edition ${t.edition}: ${t.topics.filter((x) => x.level === "chapter").length} chapters`,
+  );
+  for (const x of t.topics)
+    console.log(
+      `${x.level === "unit" ? "    " : ""}${x.code}  ${x.name}${x.section && x.level === "chapter" ? `  [${x.section}]` : ""}`,
+    );
+}
+
+const taxonomyLines = (t: Taxonomy) =>
+  t.topics.map((x) => `${x.code} ${x.name}${x.section ? ` (${x.section})` : ""}`).join("\n");
+
+export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
+  const tax = readJson(ctx.paths.taxonomy(paper), Taxonomy);
+  const codes = new Set(tax.topics.map((t) => t.code));
+  const p = paperConfig(paper);
+  const dir = path.join(ctx.env.referenceDir, p.dir);
+  const months: Record<string, string> = { jan: "JAN", may: "MAY", sep: "SEP" };
+  const sources = [
+    ...list(dir, /^P\d-(Jan|May|Sep)-\d{4}\.pdf$/i).map((f) => {
+      const [, mon, year] = f.match(/-(\w{3})-(\d{4})\./)!;
+      return {
+        file: path.join(dir, f),
+        attempt: `${months[mon!.toLowerCase()]}-${year}`,
+        is_mtp: false,
+      };
+    }),
+    {
+      file: path.join(ctx.env.referenceDir, "MTP", "MTP.pdf"),
+      attempt: config.attempt,
+      is_mtp: true,
+    },
+  ];
+  const prompt = loadPrompt("tag");
+  for (const s of sources) {
+    const out = path.join(ctx.paths.tagsDir(paper), `${path.basename(s.file, ".pdf")}.json`);
+    if (exists(out) && !force) {
+      console.log(`skip ${path.basename(s.file)} (done)`);
+      continue;
+    }
+    if (!exists(s.file)) throw new Error(`missing ${s.file}`);
+    console.log(`tagging ${path.basename(s.file)}`);
+    const attemptText = s.is_mtp
+      ? `${s.attempt} Mock Test Paper (this file holds all Group I papers; tag only ${paper} ${p.name})`
+      : s.attempt;
+    const reply = await callJson(ctx.transport(), TagOut, {
+      model: config.models.read,
+      prompt: fill(prompt.text, {
+        paper: `${paper} ${p.name}`,
+        taxonomy: taxonomyLines(tax),
+        attempt: attemptText,
+      }),
+      docs: [s.file],
+    });
+    const rows: TagRow[] = [];
+    let bad = 0;
+    for (const r of reply.rows) {
+      const known = r.topic_code === "UNMAPPED" || codes.has(r.topic_code);
+      const row = TagRow.safeParse(
+        known
+          ? r
+          : {
+              ...r,
+              topic_code: "UNMAPPED",
+              unmapped_note: `model gave unknown code ${r.topic_code}`,
+            },
+      );
+      if (row.success) rows.push(row.data);
+      else bad++;
+    }
+    if (bad) console.log(`  ${bad} rows failed validation and were left out`);
+    const file = TagFile.parse({
+      paper,
+      attempt: s.attempt,
+      source: path.basename(s.file),
+      is_mtp: s.is_mtp,
+      prompt_version: prompt.version,
+      model: config.models.read,
+      rows,
+    });
+    writeJson(out, file);
+    const unmapped = rows.filter((r) => r.topic_code === "UNMAPPED").length;
+    console.log(`  ${rows.length} MCQs tagged${unmapped ? `, ${unmapped} UNMAPPED` : ""}`);
+  }
+}
+
+export function readTags(ctx: Ctx, paper: PaperCode) {
+  const dir = ctx.paths.tagsDir(paper);
+  return list(dir, /\.json$/).map((f) => readJson(path.join(dir, f), TagFile));
+}
+
+export function blueprint(ctx: Ctx, paper: PaperCode) {
+  const tags = readTags(ctx, paper);
+  if (!tags.length) throw new Error(`no tags for ${paper}; run tag first`);
+  const b = buildBlueprint({
+    paper,
+    attempt: config.attempt,
+    version: config.blueprintVersion,
+    tags,
+  });
+  writeJson(ctx.paths.blueprint(paper), b);
+  const rows = tags.flatMap((t) => t.rows);
+  console.log(
+    `${paper} blueprint v${b.version} for ${b.attempt}: 23 Qs (16 x 1 + 7 x 2), 30 marks, 54 min`,
+  );
+  console.log(
+    `from ${tags.length} files, ${rows.length} tagged MCQs (${tags.filter((t) => t.is_mtp).length} MTP)`,
+  );
+  console.log(
+    `cases per mock ${b.cases.min}-${b.cases.max}, case size ${b.case_size.min}-${b.case_size.max}`,
+  );
+  if (b.sections)
+    console.log(
+      `sections: ${b.sections.map((s) => `${s.name} ${s.questions} Qs / ${s.marks} marks`).join(", ")}`,
+    );
+  const d = b.difficulty_mix;
+  console.log(
+    `difficulty easy ${d.easy} / medium ${d.medium} / hard ${d.hard}; calc share ${b.calc_share}`,
+  );
+  console.log("topic weights (expected Qs per mock):");
+  for (const t of b.topic_weights)
+    console.log(`  ${t.topic_code}  ${t.weight.toFixed(4)}  (${(t.weight * 23).toFixed(1)})`);
+  console.log(`Wrote ${ctx.paths.blueprint(paper)}`);
+}
+
+export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
+  const tax = readJson(ctx.paths.taxonomy(paper), Taxonomy);
+  const p = paperConfig(paper);
+  const dir = path.join(ctx.env.referenceDir, p.dir);
+  const docs = [
+    path.join(ctx.env.referenceDir, "Application Notice.pdf"),
+    path.join(dir, "RTP-Jan-2027.pdf"),
+  ];
+  if (p.statutoryUpdate) docs.push(path.join(dir, p.statutoryUpdate));
+  for (const d of docs)
+    if (!exists(d)) throw new Error(`missing ${d}; add it to the reference folder first`);
+  const prompt = loadPrompt("concepts");
+  for (const ch of tax.topics.filter((t) => t.level === "chapter")) {
+    const out = path.join(ctx.paths.conceptsDir(paper), `${ch.code}.json`);
+    if (exists(out) && !force) {
+      console.log(`skip ${ch.code} (done)`);
+      continue;
+    }
+    const units = tax.topics.filter((t) => t.level === "unit" && t.code.startsWith(`${ch.code}.`));
+    const targets = units.length ? units : [ch];
+    console.log(`concepts ${ch.code} ${ch.name}`);
+    const reply = await callJson(ctx.transport(), ConceptOut, {
+      model: config.models.read,
+      prompt: fill(prompt.text, {
+        paper: `${paper} ${p.name}`,
+        section: ch.section ? `section ${ch.section}` : "no section",
+        attempt: config.attempt,
+        applicability_block: p.applicability,
+        statutory_update: p.statutoryUpdate
+          ? `(attached PDF "${p.statutoryUpdate}")`
+          : "(none for this paper)",
+        rtp: `(attached PDF "RTP-Jan-2027.pdf"; the applicability notice is also attached)`,
+        outline: [`${ch.code} ${ch.name}`, ...units.map((u) => `  ${u.code} ${u.name}`)].join("\n"),
+        topic_codes: JSON.stringify(targets.map((t) => t.code)),
+      }),
+      docs,
+    });
+    const wanted = new Set(targets.map((t) => t.code));
+    const list = ConceptList.parse({
+      paper,
+      chapter: ch.code,
+      attempt: config.attempt,
+      prompt_version: prompt.version,
+      model: config.models.read,
+      topics: reply.topics
+        .filter((t) => wanted.has(t.topic_code))
+        .map((t) => ({
+          topic_code: t.topic_code,
+          // Ids are assigned here so they are unique across the paper.
+          concepts: t.concepts
+            .slice(0, 25)
+            .map((c, i) => ({ ...c, id: `${t.topic_code}#${i + 1}` })),
+          common_mistakes: t.common_mistakes.slice(0, 8),
+        })),
+    });
+    writeJson(out, list);
+    const all = list.topics.flatMap((t) => t.concepts);
+    console.log(
+      `  ${list.topics.length} topics, ${all.length} concepts, ${all.filter((c) => c.certainty === "uncertain").length} uncertain`,
+    );
+  }
+}
