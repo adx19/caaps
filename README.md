@@ -16,7 +16,7 @@ This repo currently holds the offline question pipeline. The web app is added la
 
 ```sh
 vp install
-cp .env.example .env    # then fill in GEMINI_API_KEY
+cp .env.example .env    # then fill in GEMINI_API_KEY (or keep .env in the folder above the repo)
 pnpm verify             # format, lint, type check and tests
 ```
 
@@ -28,7 +28,7 @@ pnpm verify             # format, lint, type check and tests
 | `REFERENCE_DIR`  | `../reference` | ICAI PDFs, read only.                                                   |
 | `CONTENT_DIR`    | `../content`   | Everything the pipeline writes. Never committed.                        |
 
-Expected reference layout: `Application Notice.pdf`, `MTP/MTP.pdf` (Group I mock test papers), and one folder per paper (`P1-Accounting`, `P2-Law`, `P3-Taxation`) with `Initial-Pages*.pdf`, past MCQ papers named like `P2-Sep-2026.pdf`, `RTP-Jan-2027.pdf`, and for P3 `P3A-Statutory-Update-May-2026.pdf`.
+Expected reference layout: `Application Notice.pdf`, `MTP/MTP.pdf` (Group I mock test papers), and one folder per paper (`P1-Accounting`, `P2-Law`, `P3-Taxation`) with `Initial-Pages*.pdf`, past MCQ papers named like `P2-Sep-2026.pdf`, `RTP-Jan-2027.pdf`, and for P3 the statutory update `P3-Statutory-Update-May-2026-P-1.pdf` and `-P-2.pdf`.
 
 ## Pipeline commands
 

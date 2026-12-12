@@ -10,10 +10,17 @@ const Env = z.object({
   CONTENT_DIR: z.string().min(1).default("../content"),
 });
 
+/** The .env to load: the repo's own, else the one in the folder above the repo (kept outside git), else none. */
+export function envFile(root: string): string | null {
+  for (const f of [path.join(root, ".env"), path.join(root, "..", ".env")])
+    if (existsSync(f)) return path.resolve(f);
+  return null;
+}
+
 /** Reads .env (if present) and the process environment, validated with Zod. Paths resolve from the repo root. */
 export function loadEnv() {
-  const file = path.join(ROOT, ".env");
-  if (existsSync(file)) process.loadEnvFile(file);
+  const file = envFile(ROOT);
+  if (file) process.loadEnvFile(file);
   const parsed = Env.safeParse(process.env);
   if (!parsed.success) {
     throw new Error(
