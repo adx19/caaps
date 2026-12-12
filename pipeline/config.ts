@@ -42,8 +42,11 @@ export const config = {
       dir: "P3-Taxation",
       applicable: { from: "JAN-2027", to: "JAN-2027" },
       applicability:
-        "Income-tax: Income-tax Act, 1961 as amended by the Finance Act, 2025 (assessment year 2026-27). GST: CGST Act, 2017 and IGST Act, 2017 as amended up to the cut-off date in the ICAI applicability notice for the January 2027 examination. ICAI study material, May 2026 edition, and the statutory update for the January 2027 examination.",
-      statutoryUpdate: "P3A-Statutory-Update-May-2026.pdf",
+        "Income-tax: Income-tax Act, 1961 as amended by the Finance Act, 2025 (assessment year 2026-27). GST: CGST Act, 2017 and IGST Act, 2017 as amended by the Finance Act, 2025, including significant notifications and circulars, effective up to 31.10.2025 (cut-off from the ICAI statutory update for the May 2026 examination, the latest available). ICAI study material, May 2026 edition, and that statutory update.",
+      statutoryUpdates: [
+        "P3-Statutory-Update-May-2026-P-1.pdf",
+        "P3-Statutory-Update-May-2026-P-2.pdf",
+      ],
       /** Initial-pages file per section, in chapter-numbering order. */
       sectionFiles: [
         { section: "IT", file: "Initial-Pages-Section-A.pdf" },
@@ -57,7 +60,7 @@ export const config = {
       dir: string;
       applicable: { from: string; to: string | null };
       applicability: string;
-      statutoryUpdate?: string;
+      statutoryUpdates?: string[];
       sectionFiles?: { section: SectionName; file: string }[];
     }
   >,

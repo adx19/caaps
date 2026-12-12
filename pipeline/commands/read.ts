@@ -215,7 +215,7 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
     path.join(ctx.env.referenceDir, "Application Notice.pdf"),
     path.join(dir, "RTP-Jan-2027.pdf"),
   ];
-  if (p.statutoryUpdate) docs.push(path.join(dir, p.statutoryUpdate));
+  for (const f of p.statutoryUpdates ?? []) docs.push(path.join(dir, f));
   for (const d of docs)
     if (!exists(d)) throw new Error(`missing ${d}; add it to the reference folder first`);
   const prompt = loadPrompt("concepts");
@@ -235,8 +235,8 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
         section: ch.section ? `section ${ch.section}` : "no section",
         attempt: config.attempt,
         applicability_block: p.applicability,
-        statutory_update: p.statutoryUpdate
-          ? `(attached PDF "${p.statutoryUpdate}")`
+        statutory_update: p.statutoryUpdates
+          ? `(attached PDFs ${p.statutoryUpdates.map((f) => `"${f}"`).join(" and ")})`
           : "(none for this paper)",
         rtp: `(attached PDF "RTP-Jan-2027.pdf"; the applicability notice is also attached)`,
         outline: [`${ch.code} ${ch.name}`, ...units.map((u) => `  ${u.code} ${u.name}`)].join("\n"),
