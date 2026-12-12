@@ -86,6 +86,43 @@ describe("buildBlueprint", () => {
     ]);
   });
 
+  it("takes the shape from the attempt's pattern when only old-pattern tags exist; topics still count them", () => {
+    const old: TagFile = {
+      ...file(
+        [
+          row({ section: "IT", topic_code: "P3.C01", case_id: "C1", case_size: 5 }),
+          row({ section: "IT", topic_code: "P3.C01", case_id: "C1", case_size: 5 }),
+          row({ section: "GST", topic_code: "P3.C10" }),
+        ],
+        true,
+        "P3",
+      ),
+      attempt: "MAY-2025",
+      source: "model-test-papers-2025",
+    };
+    const pattern = {
+      cases: { min: 1, max: 2 },
+      case_size: { min: 3, max: 6 },
+      sections: [
+        { name: "IT" as const, questions: 12, marks: 15 },
+        { name: "GST" as const, questions: 11, marks: 15 },
+      ],
+    };
+    const b = buildBlueprint({
+      paper: "P3",
+      attempt: "JAN-2027",
+      version: 1,
+      tags: [old],
+      pattern,
+    });
+    expect(Blueprint.safeParse(b).success).toBe(true);
+    expect(b.marks_mix).toEqual({ one: 16, two: 7 });
+    expect(b.cases).toEqual(pattern.cases);
+    expect(b.case_size).toEqual(pattern.case_size);
+    expect(b.sections).toEqual(pattern.sections);
+    expect(b.topic_weights.map((t) => t.topic_code)).toEqual(["P3.C01", "P3.C10"]);
+  });
+
   it("keeps section totals exact for any MTP split", () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 30 }), fc.integer({ min: 1, max: 30 }), (it, gst) => {

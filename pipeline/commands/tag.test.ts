@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { TagFile } from "../../src/lib/schema/index.ts";
 import { config } from "../config.ts";
 import type { Transport } from "../gemini.ts";
 import { contentPaths } from "../store.ts";
@@ -56,14 +57,33 @@ function setup(replies: object[]) {
 
 describe("tag", () => {
   // The fake transport needs no pacing between calls.
-  beforeAll(() => void (config.rpm[config.models.read] = 6_000_000));
-  afterAll(() => void delete config.rpm[config.models.read]);
+  beforeAll(() => void (config.rpm[config.models.tag] = 6_000_000));
+  afterAll(() => {
+    delete config.rpm[config.models.tag];
+  });
 
   it("notes a paper with no MCQs (Part II only), goes on, and does not ask again on resume", async () => {
-    const { ctx, paths, transport } = setup([{ rows: [] }, { rows: [row] }]);
+    const { ctx, paths, transport } = setup([{ rows: [] }, ...Array(8).fill({ rows: [row] })]);
     await tag(ctx, "P2", false);
-    expect(readdirSync(paths.tagsDir("P2"))).toEqual(["MTP.json"]);
+    expect(readdirSync(paths.tagsDir("P2"))).toHaveLength(8);
     await tag(ctx, "P2", false);
-    expect(transport.calls).toBe(2);
+    expect(transport.calls).toBe(9);
+  });
+
+  it("tags each of the 8 model test papers on its own, as old-pattern MTP tags", async () => {
+    const { ctx, paths } = setup([{ rows: [] }, ...Array(8).fill({ rows: [row] })]);
+    await tag(ctx, "P2", false);
+    const files = readdirSync(paths.tagsDir("P2")).sort();
+    expect(files).toEqual(
+      Array.from({ length: 8 }, (_, i) => `model-test-papers-2025-${i + 1}.json`).sort(),
+    );
+    const t = TagFile.parse(
+      JSON.parse(readFileSync(path.join(paths.tagsDir("P2"), files[0]!), "utf8")),
+    );
+    expect(t).toMatchObject({
+      is_mtp: true,
+      attempt: "MAY-2025",
+      source: "model-test-papers-2025",
+    });
   });
 });

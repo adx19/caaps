@@ -37,7 +37,7 @@ export async function taxonomy(ctx: Ctx, paper: PaperCode, force: boolean) {
       exists(part) && !force
         ? readJson(part, TaxonomyOut)
         : await callJson(ctx.transport(), TaxonomyOut, {
-            model: config.models.read,
+            model: config.models.taxonomy,
             prompt: fill(prompt.text, {
               paper,
               paper_name: p.name,
@@ -85,37 +85,44 @@ export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
   const sources = [
     ...list(dir, /^P\d-(Jan|May|Sep)-\d{4}\.pdf$/i).map((f) => {
       const [, mon, year] = f.match(/-(\w{3})-(\d{4})\./)!;
+      const attempt = `${months[mon!.toLowerCase()]}-${year}`;
       return {
         file: path.join(dir, f),
-        attempt: `${months[mon!.toLowerCase()]}-${year}`,
+        name: path.basename(f, ".pdf"),
+        attempt,
         is_mtp: false,
+        attemptText: attempt,
       };
     }),
-    {
-      file: path.join(ctx.env.referenceDir, "MTP", "MTP.pdf"),
-      attempt: config.attempt,
-      is_mtp: true,
-    },
+    // One call per model test paper: the MTP file holds every Group I paper's set.
+    ...config.mtps.flatMap((m) =>
+      Array.from({ length: m.papers }, (_, i) => ({
+        file: path.join(ctx.env.referenceDir, "MTP", m.file),
+        name: m.papers > 1 ? `${m.source}-${i + 1}` : m.source,
+        source: m.source,
+        attempt: m.attempt,
+        is_mtp: true,
+        attemptText: `${m.attempt} Model Test Paper${m.papers > 1 ? ` ${i + 1}` : ""} (this file holds the model test papers of all Group I papers; tag only ${m.papers > 1 ? `Model Test Paper ${i + 1} of ` : ""}${paper} ${p.name}${p.sectionFiles ? ", both sections" : ""})`,
+      })),
+    ),
   ];
   const prompt = loadPrompt("tag");
   for (const s of sources) {
-    const out = path.join(ctx.paths.tagsDir(paper), `${path.basename(s.file, ".pdf")}.json`);
+    const out = path.join(ctx.paths.tagsDir(paper), `${s.name}.json`);
     /** Some saved papers hold only Part II (descriptive); this note stops them being asked again. */
-    const noMcqs = path.join(
-      ctx.paths.genWork("tag"),
-      `${paper}-${path.basename(s.file)}.none.json`,
-    );
+    const noMcqs = path.join(ctx.paths.genWork("tag"), `${paper}-${s.name}.none.json`);
     if ((exists(out) || exists(noMcqs)) && !force) {
-      console.log(`skip ${path.basename(s.file)} (done${exists(noMcqs) ? ", no MCQs" : ""})`);
+      console.log(`skip ${s.name} (done${exists(noMcqs) ? ", no MCQs" : ""})`);
       continue;
     }
-    if (!exists(s.file)) throw new Error(`missing ${s.file}`);
-    console.log(`tagging ${path.basename(s.file)}`);
-    const attemptText = s.is_mtp
-      ? `${s.attempt} Mock Test Paper (this file holds all Group I papers; tag only ${paper} ${p.name})`
-      : s.attempt;
+    if (!exists(s.file)) {
+      console.log(`skip ${s.name}: ${s.file} not added yet`);
+      continue;
+    }
+    console.log(`tagging ${s.name}`);
+    const attemptText = s.attemptText;
     const reply = await callJson(ctx.transport(), TagOut, {
-      model: config.models.read,
+      model: config.models.tag,
       prompt: fill(prompt.text, {
         paper: `${paper} ${p.name}`,
         taxonomy: taxonomyLines(tax),
@@ -124,7 +131,7 @@ export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
       docs: [s.file],
     });
     if (!reply.rows.length) {
-      writeJson(noMcqs, { source: path.basename(s.file), model: config.models.read });
+      writeJson(noMcqs, { source: path.basename(s.file), model: config.models.tag });
       console.log(`  no MCQs found (Part II only?); left out of the tags`);
       continue;
     }
@@ -148,10 +155,10 @@ export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
     const file = TagFile.parse({
       paper,
       attempt: s.attempt,
-      source: path.basename(s.file),
+      source: "source" in s ? s.source : path.basename(s.file),
       is_mtp: s.is_mtp,
       prompt_version: prompt.version,
-      model: config.models.read,
+      model: config.models.tag,
       rows,
     });
     writeJson(out, file);
@@ -173,6 +180,7 @@ export function blueprint(ctx: Ctx, paper: PaperCode) {
     attempt: config.attempt,
     version: config.blueprintVersion,
     tags,
+    pattern: { ...config.pattern, sections: config.pattern.sections[paper] },
   });
   writeJson(ctx.paths.blueprint(paper), b);
   const rows = tags.flatMap((t) => t.rows);
@@ -203,10 +211,7 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
   const tax = readJson(ctx.paths.taxonomy(paper), Taxonomy);
   const p = paperConfig(paper);
   const dir = path.join(ctx.env.referenceDir, p.dir);
-  const docs = [
-    path.join(ctx.env.referenceDir, "Application Notice.pdf"),
-    path.join(dir, "RTP-Jan-2027.pdf"),
-  ];
+  const docs = [path.join(dir, "RTP-Jan-2027.pdf")];
   for (const f of p.statutoryUpdates ?? []) docs.push(path.join(dir, f));
   for (const d of docs)
     if (!exists(d)) throw new Error(`missing ${d}; add it to the reference folder first`);
@@ -221,7 +226,7 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
     const targets = units.length ? units : [ch];
     console.log(`concepts ${ch.code} ${ch.name}`);
     const reply = await callJson(ctx.transport(), ConceptOut, {
-      model: config.models.read,
+      model: config.models.concepts,
       prompt: fill(prompt.text, {
         paper: `${paper} ${p.name}`,
         section: ch.section ? `section ${ch.section}` : "no section",
@@ -230,7 +235,7 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
         statutory_update: p.statutoryUpdates
           ? `(attached PDFs ${p.statutoryUpdates.map((f) => `"${f}"`).join(" and ")})`
           : "(none for this paper)",
-        rtp: `(attached PDF "RTP-Jan-2027.pdf"; the applicability notice is also attached)`,
+        rtp: `(attached PDF "RTP-Jan-2027.pdf")`,
         outline: [`${ch.code} ${ch.name}`, ...units.map((u) => `  ${u.code} ${u.name}`)].join("\n"),
         topic_codes: JSON.stringify(targets.map((t) => t.code)),
       }),
@@ -242,7 +247,7 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
       chapter: ch.code,
       attempt: config.attempt,
       prompt_version: prompt.version,
-      model: config.models.read,
+      model: config.models.concepts,
       topics: reply.topics
         .filter((t) => wanted.has(t.topic_code))
         .map((t) => ({

@@ -67,6 +67,12 @@ export function buildBlueprint(input: {
   attempt: string;
   version: number;
   tags: readonly TagFile[];
+  /** The attempt's pattern, used until its own MTP is tagged. */
+  pattern?: {
+    cases: { min: number; max: number };
+    case_size: { min: number; max: number };
+    sections?: Blueprint["sections"];
+  };
 }): Blueprint {
   const rows = input.tags.flatMap((f) => f.rows);
   const mapped = rows.filter((r) => r.topic_code !== "UNMAPPED");
@@ -81,12 +87,24 @@ export function buildBlueprint(input: {
     ? normalise(diffCounts)
     : { easy: 0.3, medium: 0.5, hard: 0.2 };
 
-  const mtp = input.tags.filter((f) => f.is_mtp);
-  const shapeSource = mtp.length ? mtp : input.tags;
-  const sections = sectionSplit(
-    input.paper,
-    shapeSource.flatMap((f) => f.rows),
-  );
+  // Only the attempt's own MTP sets the shape; older-pattern papers count for topics and style only.
+  const mtp = input.tags.filter((f) => f.is_mtp && f.attempt === input.attempt);
+  const shape = mtp.length
+    ? {
+        ...caseShape(mtp),
+        sections: sectionSplit(
+          input.paper,
+          mtp.flatMap((f) => f.rows),
+        ),
+      }
+    : {
+        ...caseShape([]),
+        ...(input.pattern
+          ? { cases: input.pattern.cases, case_size: input.pattern.case_size }
+          : {}),
+        sections: input.pattern?.sections ?? sectionSplit(input.paper, []),
+      };
+  const { sections } = shape;
 
   return Blueprint.parse({
     paper: input.paper,
@@ -96,7 +114,8 @@ export function buildBlueprint(input: {
     total_marks: 30,
     minutes: 54,
     marks_mix: { one: 16, two: 7 },
-    ...caseShape(shapeSource),
+    cases: shape.cases,
+    case_size: shape.case_size,
     ...(sections ? { sections } : {}),
     topic_weights: Object.keys(weights)
       .sort()
