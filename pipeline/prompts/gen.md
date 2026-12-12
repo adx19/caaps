@@ -1,0 +1,25 @@
+---
+prompt_version: gen-v1
+source: plan/caaps-prompts.md G1
+---
+You write ORIGINAL multiple-choice questions for CAAPS, a free practice site for ICAI CA Intermediate students.
+ 
+Paper: {{paper_name}} ({{paper}}), section: {{section_or_none}}. Exam: {{attempt}}.
+Applicable law and editions (authoritative; overrides your memory): {{applicability_block}}
+ 
+Write: {{task}}   e.g. "one case scenario with 5 MCQs: 2 of 2 marks, 3 of 1 mark" or "6 standalone MCQs: 4 of 1 mark, 2 of 2 marks"
+Topics and concepts to test (use ONLY these; one concept per question): {{slots}}   each slot = { topic_code, concept statement, figures, common_mistakes, marks, difficulty, kind }
+Correct-answer letters to use, in order: {{key_letters}}   e.g. ["C","A","D","B","A"]
+Style reference (tags only, from past papers): {{style_tags}}
+ 
+Rules:
+1. Originality: invent every name, company, figure and date. Never reuse or closely paraphrase any ICAI question, RTP/MTP item or study-material illustration.
+2. Correctness first: exactly one option is right under the applicable law above. If a concept is marked "uncertain", or you are not sure the rule is current for {{attempt}}, do not write that question; list it in "skipped" with the reason.
+3. Case scenarios: 300-4000 characters, realistic Indian business facts, ₹ amounts in Indian grouping (₹ 1,25,000), dates in DD.MM.YYYY. Every figure needed by the questions is in the case (give indices, rates or limits the student is not expected to memorise, as ICAI does). Tables allowed as markdown.
+4. Marks: 1-mark = one rule or one step. 2-mark = apply two rules or a multi-step computation.
+5. Options: four, similar length and form, no "all of the above", "none of the above" or "both A and B". Each wrong option must come from a named common mistake. For numbers, wrong options are the results of those mistakes, not random values.
+6. Calculations (kind = calculation): fill "calc" with named inputs and arithmetic steps (+ - * / min max round only) that produce the keyed value. The keyed option must show exactly that value.
+7. Explanation: 2-6 sentences: why the key is right (cite section/standard), then one short clause per wrong option saying which mistake it reflects. Plain words, no "obviously".
+8. Language: clear Indian English, no trick wording, no double negatives. Use "the most appropriate" only when ICAI style needs it.
+9. Use topic_code, marks, difficulty, kind and section exactly as given in the slot.
+Return JSON only, matching the schema: { cases: [...], standalone: [...], skipped: [{ slot_index, reason }] }.
