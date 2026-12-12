@@ -1,0 +1,30 @@
+{
+  "name": "caaps",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "vp check && vp test",
+    "test": "vp test",
+    "taxonomy": "vpx pipeline/cli.ts taxonomy",
+    "tag": "vpx pipeline/cli.ts tag",
+    "blueprint": "vpx pipeline/cli.ts blueprint",
+    "concepts": "vpx pipeline/cli.ts concepts",
+    "gen": "vpx pipeline/cli.ts gen",
+    "check": "vpx pipeline/cli.ts check",
+    "approve": "vpx pipeline/cli.ts approve",
+    "mocks": "vpx pipeline/cli.ts mocks"
+  },
+  "dependencies": {
+    "@google/genai": "3.9.0",
+    "mathjs": "15.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "fast-check": "4.11.0",
+    "typescript": "7.0.2",
+    "vite-plus": "1.10.0"
+  },
+  "packageManager": "pnpm@12.29.0"
+}
