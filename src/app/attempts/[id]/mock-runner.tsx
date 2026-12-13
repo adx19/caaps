@@ -1,0 +1,228 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { arrange, timerView } from "../../../lib/mock.ts";
+import type {
+  AttemptItemRow,
+  StudentCaseRow,
+  StudentQuestionRow,
+} from "../../../lib/schema/app.ts";
+import { supabaseBrowser } from "../../../lib/supabase/browser.ts";
+
+const LETTERS = ["A", "B", "C", "D"] as const;
+
+type Props = {
+  attemptId: string;
+  deadline: number;
+  serverNow: number;
+  items: AttemptItemRow[];
+  questions: StudentQuestionRow[];
+  cases: StudentCaseRow[];
+};
+
+export function MockRunner({ attemptId, deadline, serverNow, items, questions, cases }: Props) {
+  const router = useRouter();
+  const supabase = useMemo(() => supabaseBrowser(), []);
+  const order = useMemo(() => arrange(items, questions), [items, questions]);
+  const qById = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
+  const caseById = useMemo(() => new Map(cases.map((c) => [c.id, c])), [cases]);
+  const [chosen, setChosen] = useState(() => new Map(items.map((i) => [i.position, i.chosen])));
+  const [marked, setMarked] = useState(
+    () => new Map(items.map((i) => [i.position, i.marked_for_review])),
+  );
+  const [unsaved, setUnsaved] = useState<Set<number>>(new Set());
+  const [current, setCurrent] = useState(0);
+  const [navOpen, setNavOpen] = useState(false);
+  // Server clock: the deadline is the server's, so correct for any difference in the student's clock.
+  const offset = useRef(serverNow - Date.now());
+  const [now, setNow] = useState(serverNow);
+  const submitted = useRef(false);
+  const confirmRef = useRef<HTMLDialogElement>(null);
+
+  const finish = async () => {
+    if (submitted.current) return;
+    submitted.current = true;
+    await supabase.rpc("submit_attempt", { p_attempt: attemptId });
+    router.replace(`/results/${attemptId}`);
+  };
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now() + offset.current), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const timer = timerView(deadline - now);
+  useEffect(() => {
+    if (timer.over) void finish();
+  });
+
+  const closedOrRetry = async (position: number, error: { message: string } | null) => {
+    if (!error) {
+      setUnsaved((s) => new Set([...s].filter((p) => p !== position)));
+      return true;
+    }
+    if (error.message.includes("attempt is closed")) {
+      submitted.current = true;
+      router.replace(`/results/${attemptId}`);
+      return true;
+    }
+    setUnsaved((s) => new Set(s).add(position));
+    return false;
+  };
+
+  const choose = async (position: number, option: number) => {
+    setChosen((m) => new Map(m).set(position, option));
+    for (let tries = 0; tries < 3; tries++) {
+      const { error } = await supabase.rpc("save_answer", {
+        p_attempt: attemptId,
+        p_position: position,
+        p_chosen: option,
+      });
+      if (await closedOrRetry(position, error)) return;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  };
+
+  const toggleMark = async (position: number) => {
+    const next = !marked.get(position);
+    setMarked((m) => new Map(m).set(position, next));
+    const { error } = await supabase.rpc("mark_for_review", {
+      p_attempt: attemptId,
+      p_position: position,
+      p_marked: next,
+    });
+    await closedOrRetry(position, error);
+  };
+
+  const item = order[current]!;
+  const q = qById.get(item.question_id)!;
+  const scenario = item.caseId ? caseById.get(item.caseId)?.scenario : null;
+  const answered = [...chosen.values()].filter((v) => v !== null).length;
+  const markedCount = [...marked.values()].filter(Boolean).length;
+
+  return (
+    <div className="runner">
+      <div className="runner-bar">
+        <span className={timer.brass ? "timer timer-brass" : "timer"} role="timer" aria-live="off">
+          {timer.text}
+        </span>
+        <span className="figures">
+          {answered}/{order.length} answered
+        </span>
+        <button
+          type="button"
+          className="button button-quiet nav-toggle"
+          onClick={() => setNavOpen((o) => !o)}
+        >
+          Questions
+        </button>
+      </div>
+
+      <article className="question" aria-labelledby="q-stem">
+        {scenario && (
+          <section className="case" aria-label="Case scenario">
+            <h2>Case scenario</h2>
+            {scenario.split("\n").map((line, i) => (
+              <p key={i}>{line}</p>
+            ))}
+          </section>
+        )}
+        <p className="q-meta figures">
+          Question {item.position} of {order.length} · {q.marks} mark{q.marks === 2 ? "s" : ""}
+          {q.status !== "approved" && <span className="badge">Unreviewed</span>}
+        </p>
+        <fieldset>
+          <legend id="q-stem">{q.stem}</legend>
+          {q.options.map((o, i) => (
+            <label key={i} className="option">
+              <input
+                type="radio"
+                name={`q-${item.position}`}
+                checked={chosen.get(item.position) === i}
+                onChange={() => void choose(item.position, i)}
+              />
+              <span className="figures">{LETTERS[i]}</span> {o}
+            </label>
+          ))}
+        </fieldset>
+        {unsaved.has(item.position) && (
+          <p role="alert">
+            Not saved yet: check your connection. Your answer will be saved when you choose again.
+          </p>
+        )}
+        <div className="q-actions">
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={current === 0}
+            onClick={() => setCurrent(current - 1)}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => void toggleMark(item.position)}
+          >
+            {marked.get(item.position) ? "Unmark review" : "Mark for review"}
+          </button>
+          {current < order.length - 1 ? (
+            <button type="button" className="button" onClick={() => setCurrent(current + 1)}>
+              Next
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button"
+              onClick={() => confirmRef.current?.showModal()}
+            >
+              Submit
+            </button>
+          )}
+        </div>
+      </article>
+
+      <nav className={navOpen ? "navigator open" : "navigator"} aria-label="Question navigator">
+        <ol>
+          {order.map((it, i) => (
+            <li key={it.position}>
+              <button
+                type="button"
+                aria-current={i === current ? "step" : undefined}
+                className={[
+                  chosen.get(it.position) !== null ? "answered" : "",
+                  marked.get(it.position) ? "marked" : "",
+                ].join(" ")}
+                onClick={() => {
+                  setCurrent(i);
+                  setNavOpen(false);
+                }}
+              >
+                {it.position}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button type="button" className="button" onClick={() => confirmRef.current?.showModal()}>
+          Submit mock
+        </button>
+      </nav>
+
+      <dialog ref={confirmRef} aria-labelledby="confirm-title">
+        <h2 id="confirm-title">Submit this mock?</h2>
+        <p className="figures">
+          Answered {answered} of {order.length}. Unanswered {order.length - answered}. Marked for
+          review {markedCount}.
+        </p>
+        <form method="dialog" className="q-actions">
+          <button type="submit" className="button button-quiet">
+            Keep working
+          </button>
+          <button type="button" className="button" onClick={() => void finish()}>
+            Submit
+          </button>
+        </form>
+      </dialog>
+    </div>
+  );
+}

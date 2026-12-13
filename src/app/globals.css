@@ -113,3 +113,191 @@ main {
   border-top: 3px double var(--color-rule);
   font-size: 0.875rem;
 }
+
+.figures,
+.timer {
+  font-family: var(--font-figures);
+}
+
+.mock-list {
+  list-style: none;
+  padding: 0;
+}
+
+.mock-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.mock-list li > span:first-child {
+  flex: 1;
+}
+
+.score {
+  font-family: var(--font-heading);
+  font-size: 2.5rem;
+}
+
+/* Mock runner: question left, navigator fixed right on laptops; bottom sheet on phones. */
+.runner {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.runner-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  position: sticky;
+  top: 0;
+  padding-block: var(--space-2);
+  background: var(--color-paper);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.timer {
+  font-size: 1.5rem;
+}
+
+.timer-brass {
+  color: var(--color-brass);
+}
+
+.case {
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-rule);
+  background: #fff;
+}
+
+.q-meta {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.badge {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-brass);
+  border-radius: var(--radius);
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+legend {
+  margin-bottom: var(--space-3);
+}
+
+.option {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-2);
+  cursor: pointer;
+}
+
+.option:has(input:checked) {
+  border-color: var(--color-green);
+}
+
+.q-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.navigator ol {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 2.5rem);
+  gap: var(--space-1);
+}
+
+.navigator ol button {
+  width: 2.5rem;
+  height: 2.5rem;
+  font: inherit;
+  font-family: var(--font-figures);
+  background: #fff;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.navigator ol button.answered {
+  background: var(--color-green);
+  color: var(--color-paper);
+}
+
+.navigator ol button.marked {
+  outline: 2px solid var(--color-brass);
+  outline-offset: -2px;
+}
+
+.navigator ol button[aria-current="step"] {
+  border: 2px solid var(--color-ink);
+}
+
+dialog {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+  color: var(--color-ink);
+}
+
+@media (width >= 900px) {
+  main:has(.runner) {
+    width: min(100% - 2 * var(--space-3), 72rem);
+  }
+
+  .runner {
+    grid-template-columns: 1fr 18rem;
+    align-items: start;
+  }
+
+  .runner-bar {
+    grid-column: 1 / -1;
+  }
+
+  .navigator {
+    position: sticky;
+    top: 4rem;
+  }
+
+  .nav-toggle {
+    display: none;
+  }
+}
+
+@media (width < 900px) {
+  .navigator {
+    position: fixed;
+    inset: auto 0 0;
+    padding: var(--space-3);
+    background: var(--color-paper);
+    border-top: 3px double var(--color-rule);
+    transform: translateY(100%);
+    visibility: hidden;
+  }
+
+  .navigator.open {
+    transform: none;
+    visibility: visible;
+  }
+
+  .nav-toggle {
+    margin-left: auto;
+  }
+}

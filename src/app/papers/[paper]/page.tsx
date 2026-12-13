@@ -1,0 +1,86 @@
+import Link from "next/link";
+import * as z from "zod";
+import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
+import { supabaseServer } from "../../../lib/supabase/server.ts";
+import { startMock, startRandomMock } from "./actions.ts";
+
+export default async function Paper({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ paper: string }>;
+  searchParams: Promise<{ random?: string }>;
+}) {
+  const { paper } = await params;
+  const { random } = await searchParams;
+  const supabase = await supabaseServer();
+  const { data: claims } = await supabase.auth.getClaims();
+  const { data: p } = await supabase
+    .from("papers")
+    .select("code, name")
+    .eq("code", paper)
+    .maybeSingle();
+  if (!p) return <h1>Paper not found</h1>;
+  const info = PaperRow.parse(p);
+  if (!claims?.claims)
+    return (
+      <>
+        <h1>{info.name}</h1>
+        <p>Sign in with Google to take a mock.</p>
+      </>
+    );
+
+  const [{ data: m }, { data: a }] = await Promise.all([
+    supabase.from("mocks").select("id, number, title").eq("paper", paper).order("number"),
+    supabase.from("attempts").select("id, mock_id, submitted_at").eq("paper", paper),
+  ]);
+  const mocks = z.array(MockRow).parse(m ?? []);
+  const attempts = z
+    .array(
+      z.object({ id: z.guid(), mock_id: z.guid().nullable(), submitted_at: z.string().nullable() }),
+    )
+    .parse(a ?? []);
+  const status = (id: string) =>
+    attempts.some((x) => x.mock_id === id && !x.submitted_at)
+      ? "In progress"
+      : attempts.some((x) => x.mock_id === id)
+        ? "Taken"
+        : null;
+
+  return (
+    <>
+      <h1>
+        {info.code}: {info.name}
+      </h1>
+      <p>Each mock: 23 questions, 30 marks, 54 minutes. No negative marking.</p>
+      {mocks.length ? (
+        <>
+          <form action={startRandomMock.bind(null, paper)}>
+            <button type="submit" className="button">
+              Random mock
+            </button>
+          </form>
+          {random === "none" && <p role="status">You have taken every mock for this paper.</p>}
+          <ul className="mock-list">
+            {mocks.map((mock) => (
+              <li key={mock.id}>
+                <span>{mock.title}</span>
+                {status(mock.id) && <span className="mock-status">{status(mock.id)}</span>}
+                <form action={startMock.bind(null, mock.id)}>
+                  <button type="submit" className="button button-quiet">
+                    {status(mock.id) === "In progress" ? "Resume" : "Start"}
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>Mocks for this paper are being prepared.</p>
+      )}
+      <p>
+        <Link href="/papers">All papers</Link>
+      </p>
+    </>
+  );
+}

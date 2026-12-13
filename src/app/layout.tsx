@@ -40,7 +40,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </Link>
           <nav aria-label="Main">
             <Link href="/papers">Papers</Link>
-            <Link href="/mocks">Mocks</Link>
             <Link href="/results">Results</Link>
             {signedIn ? (
               <form action={signOut}>
