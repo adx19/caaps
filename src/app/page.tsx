@@ -16,10 +16,10 @@ export default function Home() {
 
       <h2>How the questions are made</h2>
       <p>
-        Every question is written by AI ahead of time, from the ICAI study material and statutory
-        updates. A second AI pass answers it without seeing the key, and code checks the
-        calculations and the options. Only questions that pass both are published. No AI runs while
-        you take a mock.
+        Every question is written by AI ahead of time, based on ICAI's syllabus outlines, revision
+        test papers and statutory updates, and the style of past ICAI papers. A second AI pass
+        answers it without seeing the key, and code checks the calculations and the options. Only
+        questions that pass both are published. No AI runs while you take a mock.
       </p>
       <p>
         Questions a person has not checked yet carry an <span className="badge">Unreviewed</span>{" "}
