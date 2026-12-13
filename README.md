@@ -4,13 +4,15 @@ CAAPS (CA Assessment Preparation Site) offers free mock and practice MCQ tests f
 
 Questions are original. They are written by AI (Google Gemini) **offline**, in the question pipeline in this repo, then checked by a second, blind AI pass and by code before anyone sees them. The site itself uses no AI. Past ICAI papers are used privately, only to measure topic weightage, difficulty and style; they are never reproduced or served. CAAPS is not affiliated with ICAI.
 
-This repo currently holds the offline question pipeline. The web app is added later in the same repo.
+This repo holds the offline question pipeline (`pipeline/`) and the web app (`src/app/`, Next.js with Supabase for sign-in with Google, the database and the auto-submit job).
 
 ## Requirements
 
 - [Vite+](https://viteplus.dev/guide/) (`vp`), which provides Node (version in `.node-version`) and pnpm (version in `packageManager`).
 - A Google AI Studio API key (free tier).
 - The ICAI reference PDFs in a folder outside the repo (default `../reference`).
+- Docker Desktop, for the local Supabase stack used by the database tests.
+- A Supabase project with Google sign-in turned on (Authentication > Providers > Google).
 
 ## Setup
 
@@ -18,15 +20,23 @@ This repo currently holds the offline question pipeline. The web app is added la
 vp install
 cp .env.example .env    # then fill in GEMINI_API_KEY (or keep .env in the folder above the repo)
 pnpm verify             # format, lint, type check and tests
+pnpm exec supabase start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta
+pnpm db:test            # database tests (RLS, scoring, auto-submit) on the local stack
+pnpm dev                # the app on http://localhost:3000
 ```
+
+Database changes are migrations in `supabase/migrations/`; `supabase db reset` reapplies them locally. Apply them to the hosted project with `pnpm exec supabase link` (once) and `pnpm exec supabase db push`.
 
 `.env` settings (validated when a command starts):
 
-| Name             | Default        | What                                                                    |
-| ---------------- | -------------- | ----------------------------------------------------------------------- |
-| `GEMINI_API_KEY` | none           | Google AI Studio key. Needed by taxonomy, tag, concepts, gen and check. |
-| `REFERENCE_DIR`  | `../reference` | ICAI PDFs, read only.                                                   |
-| `CONTENT_DIR`    | `../content`   | Everything the pipeline writes. Never committed.                        |
+| Name                                   | Default        | What                                                                    |
+| -------------------------------------- | -------------- | ----------------------------------------------------------------------- |
+| `GEMINI_API_KEY`                       | none           | Google AI Studio key. Needed by taxonomy, tag, concepts, gen and check. |
+| `REFERENCE_DIR`                        | `../reference` | ICAI PDFs, read only.                                                   |
+| `CONTENT_DIR`                          | `../content`   | Everything the pipeline writes. Never committed.                        |
+| `NEXT_PUBLIC_SUPABASE_URL`             | none           | Supabase project URL (app and `load`).                                  |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | none           | Supabase publishable key (app).                                         |
+| `SUPABASE_SECRET_KEY`                  | none           | Supabase secret key, only for `load`. Never in Vercel or app code.      |
 
 Expected reference layout: `MTP/MTP.pdf` (Group I model test papers set for May 2025 onwards: older 15 x 2-mark pattern, used for topics and style only), `MTP/MTP1-Jan-2027-Group1.pdf` (the attempt's own MTP, which sets the mock shape once added), and one folder per paper (`P1-Accounting`, `P2-Law`, `P3-Taxation`) with `Initial-Pages*.pdf`, past MCQ papers named like `P2-Sep-2026.pdf`, `RTP-Jan-2027.pdf`, and for P3 the statutory update `P3-Statutory-Update-May-2026-P-1.pdf` and `-P-2.pdf`.
 
@@ -34,16 +44,17 @@ Expected reference layout: `MTP/MTP.pdf` (Group I model test papers set for May 
 
 Run in this order per paper. Every command that calls Gemini saves its progress after each call: run it again to continue. Calls are paced under the free-tier rate (setting in `pipeline/config.ts`), rate limits are retried with backoff, and when the daily quota runs out the command stops and says when to resume.
 
-| Command                                                        | What it does                                                                                                                                                                                              | Writes to `CONTENT_DIR`                     |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `pnpm taxonomy --paper P2`                                     | Reads the study material's initial pages into a chapter tree (codes `P2.C03`, units `P2.C03.2`; P3 chapters carry section IT or GST, GST numbering continues after Income-tax). Review it before tagging. | `taxonomy/P2.json`                          |
-| `pnpm tag --paper P2`                                          | Tags every past MCQ paper and each model test paper in the MTP files (topic, marks, case, difficulty, skill); papers holding only Part II are noted and skipped. Private.                                 | `tags/P2/*.json`                            |
-| `pnpm blueprint --paper P2`                                    | Pure code: topic weights, difficulty mix, calculation share, cases per mock and case size (from the MTP), P3 IT/GST split (from the MTP). Prints a summary.                                               | `blueprints/P2.json`                        |
-| `pnpm concepts --paper P2`                                     | Concept list per chapter from the RTP, the P3 statutory updates and the taxonomy.                                                                                                                         | `concepts/P2/*.json`                        |
-| `pnpm gen --paper P2 --count 5 --cases 1`                      | One batch: `--count` standalone questions plus `--cases` case sets. Slots follow the blueprint and skip "uncertain" concepts and concepts used before; key letters are balanced.                          | `batches/P2-B001.json`                      |
-| `pnpm check --batch P2-B001`                                   | Code checks, blind verifier, calculation check and near-duplicate check (see below).                                                                                                                      | `checks/P2-B001.json`, `reports/P2-B001.md` |
-| `pnpm approve --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007` | Moves held questions to passed after you read them.                                                                                                                                                       | updates the check file and report           |
-| `pnpm mocks --paper P2 --count 3`                              | Named mocks from passed questions; reports what is missing if it cannot build them.                                                                                                                       | `mocks/P2/mock-01.json`                     |
+| Command                                                        | What it does                                                                                                                                                                                                                  | Writes to `CONTENT_DIR`                     |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `pnpm taxonomy --paper P2`                                     | Reads the study material's initial pages into a chapter tree (codes `P2.C03`, units `P2.C03.2`; P3 chapters carry section IT or GST, GST numbering continues after Income-tax). Review it before tagging.                     | `taxonomy/P2.json`                          |
+| `pnpm tag --paper P2`                                          | Tags every past MCQ paper and each model test paper in the MTP files (topic, marks, case, difficulty, skill); papers holding only Part II are noted and skipped. Private.                                                     | `tags/P2/*.json`                            |
+| `pnpm blueprint --paper P2`                                    | Pure code: topic weights, difficulty mix, calculation share, cases per mock and case size (from the MTP), P3 IT/GST split (from the MTP). Prints a summary.                                                                   | `blueprints/P2.json`                        |
+| `pnpm concepts --paper P2`                                     | Concept list per chapter from the RTP, the P3 statutory updates and the taxonomy.                                                                                                                                             | `concepts/P2/*.json`                        |
+| `pnpm gen --paper P2 --count 5 --cases 1`                      | One batch: `--count` standalone questions plus `--cases` case sets. Slots follow the blueprint and skip "uncertain" concepts and concepts used before; key letters are balanced.                                              | `batches/P2-B001.json`                      |
+| `pnpm check --batch P2-B001`                                   | Code checks, blind verifier, calculation check and near-duplicate check (see below).                                                                                                                                          | `checks/P2-B001.json`, `reports/P2-B001.md` |
+| `pnpm approve --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007` | Moves held questions to passed after you read them.                                                                                                                                                                           | updates the check file and report           |
+| `pnpm mocks --paper P2 --count 3`                              | Named mocks from passed questions; reports what is missing if it cannot build them.                                                                                                                                           | `mocks/P2/mock-01.json`                     |
+| `pnpm load --paper P2`                                         | Upserts the taxonomy, blueprint, passed questions, cases and named mocks into Supabase with the secret key. Safe to re-run: ids come from the local ids, and a question's review status in the database is never overwritten. | nothing (writes to Supabase)                |
 
 ### What `check` decides
 
@@ -63,6 +74,9 @@ Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 
 - `pipeline/prompts/`: prompt texts with a `prompt_version` header.
 - `pipeline/commands/`: the commands above. `pipeline/lib/`: calculation evaluator, key balancing, near-duplicate scorer, blueprint maths, mock assembler, check rules.
 - `pipeline/gemini.ts`: the only code that calls Gemini. Tests replay recorded replies from `pipeline/fixtures/` and never call the API.
+- `src/app/`: the Next.js app. `src/proxy.ts` refreshes the sign-in session; `src/lib/supabase/` makes the Supabase client.
+- `supabase/migrations/`: tables, row level security on every table, the student views without answer keys, the scoring functions (`start_attempt`, `save_answer`, `submit_attempt`) and the pg_cron job that submits attempts past their deadline every minute. `supabase/tests/`: database tests (pgTAP).
+- `.github/workflows/ci.yml`: on every push and pull request, `vp check`, `vp test`, the database tests on a local Supabase stack, and a build.
 
 ## Maintenance
 
@@ -71,6 +85,7 @@ Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 
 ```sh
 pnpm verify        # vp check (format, lint, types) + vp test
 pnpm audit         # must report no known vulnerabilities
+pnpm db:test       # database tests, local Supabase stack running
 ```
 
 ### Updating dependencies
@@ -93,5 +108,7 @@ When the attempt's question papers, the next attempt's MTP and RTP, statutory up
 4. Fold reported questions and reviewer fixes into prompt improvements (bump `prompt_version`).
 
 ### Free tier
+
+Supabase free projects pause after a week without activity; open the dashboard and restore the project if the site stops loading data.
 
 Gemini free-tier limits are per Google Cloud project and reset at midnight Pacific time (13:30 IST). Daily request limits are small, so a full paper can take several days of runs; every command resumes where it stopped. Each job has its own model (`models` in `pipeline/config.ts`), and each model has its own daily quota. Put each model's daily limit from your AI Studio rate-limit page in `rpd`; commands stop before going over it. `pnpm quota` shows today's requests per model and what is left. G1 writes up to 10 standalone questions or 2 case sets per call, and V1 checks up to 8 questions per call, each judged on its own.
