@@ -1,0 +1,199 @@
+# CAAPS design system: "Audit report ledger"
+
+Source: the locked design direction in the project scope (5 Dec 2026) and the tokens in `src/app/globals.css`. Values marked `Inferred:` are not in the locked direction; they are the defaults to use until a design pass changes them.
+
+## 1. Visual Theme & Atmosphere
+
+- A CA's working papers: ruled ledger paper, navy ink, green for what is right and done, brass for what needs attention.
+- Calm and exam-like. Nothing flashes, nothing is red, nothing moves during a mock.
+- Recognisable by: serif headings, typewriter figures, thin ruled lines, double rules under totals, and one faint CA object behind each page (ledger table, T-account, balance sheet).
+- Density: reading density, not dashboard density. One column of text at a readable measure.
+- Light theme only in v1. Dark theme (Night ledger) is v2.
+
+## 2. Color Palette & Roles
+
+| Token                           | Hex       | Role                                                                                      |
+| ------------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `--color-paper` (Ledger paper)  | `#F6F8F5` | Page background, text on green buttons                                                    |
+| `--color-rule` (Ruled line)     | `#D6E3DC` | Dividers, ruled lines, double rules, quiet borders                                        |
+| `--color-ink` (Ink navy)        | `#1C2B45` | All body text, headings, current-question border                                          |
+| `--color-green` (Ledger green)  | `#2E6B52` | Actions (buttons, links), selected option, answered question, correct answer, CAAPS score |
+| `--color-brass` (Brass)         | `#B7862F` | Timer in the last 5 minutes, marked for review, "Unreviewed" badge border, highlights     |
+| `--color-pencil` (Audit pencil) | `#B5534A` | Margin line and audit ticks in motifs only. Never for UI state                            |
+| `--color-coral` (Soft coral)    | `#C96F5B` | Wrong answer on results. Never an alarm red                                               |
+| `--color-night` (Night ledger)  | `#141C2B` | Dark theme background (v2 only)                                                           |
+| Surface white                   | `#FFFFFF` | Case box and navigator cells (raised from paper)                                          |
+
+Contrast on `--color-paper` (WCAG 2.2):
+
+- Ink: about 13:1. Any size.
+- Green: about 5.9:1. Any size; paper on green also about 5.9:1.
+- Pencil: about 4.6:1. Just passes for text, but it is reserved for motifs.
+- Brass: about 3.0:1. Large text (24px and up) and non-text marks only. Never small brass text.
+- Coral: about 3.3:1. Borders, ticks and icons only; the text next to it stays ink.
+- Rule: about 1.2:1. Decoration only. Never the only border that shows where a control is.
+
+Colour is never the only signal: correct/wrong also carry a word or tick, answered/marked also carry a shape or label.
+
+## 3. Typography Rules
+
+### Font Family
+
+- Headings and the CAAPS score: **Young Serif** (400 only), fallback Georgia, serif. Token `--font-heading`.
+- Body, questions, options, buttons: **Literata**, fallback Georgia, serif. Token `--font-body`.
+- Figures only (timer, marks, question numbers, amounts, ledger columns): **Courier Prime**, fallback "Courier New", monospace. Token `--font-figures`. Never for words or labels.
+- All three are Google Fonts under the SIL Open Font License, self-hosted through `next/font`.
+
+### Hierarchy
+
+| Role                       | Font          | Size                   | Weight         | Line Height | Letter Spacing | Notes                                |
+| -------------------------- | ------------- | ---------------------- | -------------- | ----------- | -------------- | ------------------------------------ |
+| Page title (h1)            | Young Serif   | `2rem` (Inferred)      | 400            | 1.2         | 0              | One per page                         |
+| Section title (h2)         | Young Serif   | `1.5rem` (Inferred)    | 400            | 1.2         | 0              |                                      |
+| CAAPS score                | Young Serif   | `2.5rem`               | 400            | 1.2         | 0              | Green; double rule under it          |
+| Brand "CAAPS"              | Young Serif   | `1.25rem`              | 400            | 1.2         | 0              | Ink, no underline                    |
+| Question stem              | Literata      | `1.0625rem` (Inferred) | 400            | 1.6         | 0              | Max `70ch`                           |
+| Body, options, buttons     | Literata      | `1rem`                 | 400            | 1.6         | 0              | Buttons 500 (Inferred)               |
+| Small print, footer, badge | Literata      | `0.8rem` to `0.875rem` | 400            | 1.5         | 0              |                                      |
+| Timer                      | Courier Prime | `1.5rem`               | 700 (Inferred) | 1           | 0              | `font-variant-numeric: tabular-nums` |
+| Marks, numbers, amounts    | Courier Prime | inherit                | 400            | inherit     | 0              | Indian digit grouping (12,34,567)    |
+
+No italic accent words in headings. No all-caps labels except the "VERIFIED" stamp motif.
+
+## 4. Component Stylings
+
+### Buttons
+
+- Primary (`.button`): green background, paper text, `1px solid` green border, radius `4px`, padding `0.5rem 1rem`, Literata 1rem.
+- Quiet (`.button-quiet`): transparent background, green text, green border.
+- Hover (Inferred): primary darkens to `color-mix(in oklab, var(--color-green), black 15%)`; quiet gets a `color-mix(in oklab, var(--color-green), transparent 92%)` fill.
+- Active (Inferred): `translateY(1px)`, no shadow.
+- Focus: `2px solid` green outline, offset `2px` (global `:focus-visible`).
+- Disabled: 50% opacity, `cursor: not-allowed`, still readable.
+- Min touch target 44px tall on phones (Inferred).
+- Never pill-shaped. Radius stays `4px`.
+
+### Cards & Containers
+
+- No cards for lists. Lists are ledger rows: full-width rows split by `1px solid` rule lines (`.mock-list`).
+- Case box (`.case`): white surface, `3px solid` rule left border (margin line), padding `1rem`. Shown above each question of the case.
+- Dialog (`<dialog>`): paper or white surface, `1px solid` rule border, radius `4px`, backdrop `rgb(28 43 69 / 0.4)` (Inferred).
+
+### Inputs & Forms
+
+- Answer option (`.option`): a whole-row label around a native radio, padding `0.5rem 1rem`, radius `4px`, gap `0.5rem` below.
+  - Default: border must reach 3:1 against paper (Inferred: `color-mix(in oklab, var(--color-ink), transparent 60%)`); the rule colour alone is too faint.
+  - Hover (Inferred): white fill.
+  - Checked: green border, plus a faint green fill (Inferred: green at 8%).
+  - Focus: the radio's focus ring shows on the row (`:has(:focus-visible)`).
+  - Closed attempt: options disabled, no hover.
+- Option letters A to D in Courier Prime.
+
+### Navigation
+
+- Site header: brand left, links right (Papers, Results, sign in/out), `1px solid` rule under it.
+- Footer: `3px double` rule above it (the ledger "total" line), 0.875rem text.
+- Question navigator (`.navigator`): grid of 2.5rem square cells, 6 per row, Courier Prime numbers.
+  - Unanswered: white cell, rule border.
+  - Answered: green fill, paper number.
+  - Marked for review: `2px` brass inset outline (also on answered cells).
+  - Current: `2px solid` ink border, `aria-current="step"`.
+  - A legend under the grid names each state in words (Inferred).
+
+### Badges / Tags
+
+- "Unreviewed" (`.badge`): Literata 0.8rem, ink text, `1px solid` brass border, radius `4px`, padding `0 0.5rem`. No fill.
+- Status words on the paper page ("In progress", "Taken"): plain ink text, no pill.
+
+### Links / Interactive States
+
+- Links: green, underlined. Hover (Inferred): thicker underline (`text-decoration-thickness: 2px`).
+- Timer:
+  - Normal: ink, Courier Prime 1.5rem.
+  - Last 5 minutes: brass. Never flashes, never animates.
+  - At 0: shows `00:00` and the mock submits itself.
+- Save state: "Not saved yet: check your connection..." in ink with `role="alert"`, shown only after 3 failed tries.
+- Results: correct = green tick and the word "Correct"; wrong = coral tick and the word "Wrong"; unanswered = ink "Not answered".
+
+## 5. Layout Principles
+
+### Page Composition
+
+- Every page: header, one `main` column, footer.
+- Papers list: h1, then a ledger-row list of the three Group I papers.
+- Paper page: h1 paper name, one line of rules ("Each mock: 23 questions, 30 marks, 54 minutes. No negative marking."), Random mock button, then ledger rows of named mocks (name, status, Start/Resume).
+- Mock runner: sticky bar (timer, saved state, navigator toggle on phones, Submit) over the question column; navigator to the right on laptops.
+- Results: CAAPS score with double rule under it, %, time used, then topic accuracy rows (v1 block 5).
+
+### Spacing System
+
+| Token       | Value     |
+| ----------- | --------- |
+| `--space-1` | `0.25rem` |
+| `--space-2` | `0.5rem`  |
+| `--space-3` | `1rem`    |
+| `--space-4` | `1.5rem`  |
+| `--space-5` | `2.5rem`  |
+
+Use only these steps.
+
+### Grid & Container
+
+- Text pages: `width: min(100% - 2rem, 70ch)`, centred.
+- Mock runner on laptops: `min(100% - 2rem, 72rem)`, grid `1fr 18rem`, gap `1.5rem`.
+
+### Section Rhythm
+
+- `main` padding block `2.5rem`. Between sections `1.5rem`. Ledger rows `0.5rem` block padding.
+- Double rule (`3px double` rule) under totals: score, footer top.
+
+### Border Radius Scale
+
+- `--radius: 4px` everywhere. No other radius.
+
+## 6. Depth & Elevation
+
+| Level | Treatment                                      | Use                       |
+| ----- | ---------------------------------------------- | ------------------------- |
+| 0     | Paper, no border                               | Page                      |
+| 1     | White surface, rule border or rule left border | Case box, navigator cells |
+| 2     | Sticky, paper background, rule bottom border   | Runner bar                |
+| 3     | `<dialog>` with backdrop, no shadow (Inferred) | Submit confirm            |
+| Sheet | Fixed to bottom, paper, `3px double` rule top  | Navigator on phones       |
+
+No drop shadows, no blur, no gradients. Depth comes from rules and white surfaces.
+
+## 7. Do's and Don'ts
+
+### Do
+
+- Use the tokens; never a raw hex in components except surface white.
+- Put each page's single motif behind content: ledger table on paper and mock pages, T-account on results, balance sheet on the papers list (v1 has no dashboard). Static in v1.
+- Keep motifs faint (Inferred: 5 to 8% opacity, ink and pencil lines), `aria-hidden`, `pointer-events: none`, never behind the question text at a level that hurts reading.
+- Use Courier Prime for every number a student compares: timer, marks, scores, question numbers.
+- Use the double rule under totals.
+- Respect `prefers-reduced-motion` (all motion off).
+
+### Don't
+
+- No cream background, no italic accent words in headings, no "01/02/03" section labels, no monospace labels for words, no pill buttons.
+- No red, no flashing, no countdown animation, no motion during a mock.
+- No pass/fail labels, no crowd stats.
+- No brass or coral text below 24px.
+- No cards inside cards, no shadows.
+
+## 8. Responsive Behavior
+
+- One breakpoint: `900px`.
+- Below 900px: single column; navigator is a bottom sheet opened by the "Questions" toggle in the sticky bar; sheet hidden with `visibility: hidden` when closed so its buttons are out of the tab order.
+- 900px and up: question left, navigator sticky on the right (`top: 4rem`), toggle hidden.
+- Touch targets at least 44px on phones (Inferred); navigator cells 2.5rem (40px) grow to 2.75rem below 900px (Inferred).
+- Header links wrap; no hamburger menu (only three links).
+
+## 9. Quick Reference
+
+- Primary colours: paper `#F6F8F5`, ink `#1C2B45`, green `#2E6B52`, brass `#B7862F`, rule `#D6E3DC`.
+- Type: Young Serif headings and score, Literata for all words, Courier Prime for numbers only.
+- Components: ledger rows not cards; 4px radius; green primary button; brass for attention; coral only for wrong answers on results.
+- Structure: header, single 70ch column, footer with double rule; runner widens to 72rem with a right navigator above 900px.
+- Short brief: "Ledger paper background, navy ink, ruled lines, green actions, brass timer at the end, serif headings, typewriter figures, one faint CA object behind the page, calm and still."
