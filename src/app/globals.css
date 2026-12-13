@@ -100,11 +100,22 @@ main:focus {
   border-radius: var(--radius);
 }
 
+/* One container for header, main and footer on every page; reading text keeps its measure. */
 .site-header,
 .site-footer,
 main {
-  width: min(100% - 2 * var(--space-3), var(--measure));
+  width: min(100% - 2 * var(--space-3), 72rem);
   margin-inline: auto;
+}
+
+main > :where(p, ul, ol, table, form, h1, h2, details, .sign-in-prompt),
+.ledger-section > :where(p, ul, ol, table, h2, h3),
+.site-footer p {
+  max-width: var(--measure);
+}
+
+h1 {
+  font-size: clamp(2rem, 1.6rem + 1.5vw, 2.5rem);
 }
 
 .site-header {
@@ -187,7 +198,14 @@ main {
 
 .mock-list {
   list-style: none;
-  padding: 0;
+  padding: 0 var(--space-3);
+  background: #fff;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+}
+
+.mock-list li:last-child {
+  border-bottom: 0;
 }
 
 .mock-list li {
@@ -203,8 +221,12 @@ main {
 }
 
 .score {
+  display: inline-block;
   font-family: var(--font-heading);
   font-size: 2.5rem;
+  color: var(--color-green);
+  padding-bottom: var(--space-1);
+  border-bottom: 3px double var(--color-ink);
 }
 
 /* Motif: one faint, still CA object behind the page (never on mock pages). */
@@ -262,10 +284,6 @@ main {
 }
 
 /* Home page: wider column, hero beside a sample question on laptops. */
-body:has(.home) :is(.site-header, main, .site-footer) {
-  width: min(100% - 2 * var(--space-3), 72rem);
-}
-
 .home p {
   max-width: var(--measure);
 }
@@ -792,6 +810,18 @@ fieldset:disabled .option:hover {
 .ledger {
   width: 100%;
   border-collapse: collapse;
+  background: #fff;
+  border: 1px solid var(--color-rule);
+}
+
+.ledger thead th {
+  font-weight: 400;
+  font-family: var(--font-heading);
+}
+
+/* Number columns: headings line up with their right-aligned figures. */
+.ledger thead th:not(:first-child) {
+  text-align: right;
 }
 
 .ledger th,
@@ -878,10 +908,6 @@ dialog::backdrop {
 }
 
 @media (width >= 900px) {
-  body:has(.runner) :is(.site-header, main, .site-footer) {
-    width: min(100% - 2 * var(--space-3), 72rem);
-  }
-
   .runner {
     grid-template-columns: 1fr 18rem;
     align-items: start;
@@ -898,6 +924,14 @@ dialog::backdrop {
 
   .nav-toggle {
     display: none;
+  }
+}
+
+@media (width < 600px) {
+  .ledger th,
+  .ledger td {
+    padding: var(--space-2) var(--space-1);
+    font-size: 0.875rem;
   }
 }
 

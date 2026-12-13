@@ -179,3 +179,20 @@ test("under reduced motion the background starts paused", async ({ page }) => {
     page.getByRole("contentinfo").getByRole("button", { name: "Play background" }),
   ).toBeVisible();
 });
+
+test("the papers page lists P1, P2 and P3 as cards that open the paper", async ({ page }) => {
+  await page.goto("/papers");
+  const cards = page.getByRole("main").getByRole("list", { name: "Papers" }).getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toContainText("Being prepared");
+  await cards.nth(0).getByRole("link").click();
+  await page.waitForURL("/papers/P1");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("P1: Advanced Accounting");
+});
+
+test("signed-out visitors get the sign-in button on the results page", async ({ page }) => {
+  await page.goto("/results");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Sign in with Google" }),
+  ).toBeVisible();
+});
