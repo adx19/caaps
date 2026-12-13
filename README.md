@@ -25,7 +25,7 @@ pnpm db:test            # database tests (RLS, scoring, auto-submit) on the loca
 pnpm dev                # the app on http://localhost:3000
 ```
 
-Database changes are migrations in `supabase/migrations/`; `supabase db reset` reapplies them locally. Apply them to the hosted project with `pnpm exec supabase link` (once) and `pnpm exec supabase db push`.
+Database changes are migrations in `supabase/migrations/`; `supabase db reset` reapplies them locally. Apply them to the hosted project with `pnpm exec supabase link` (once) and `pnpm exec supabase db push --remote`.
 
 `.env` settings (validated when a command starts):
 
