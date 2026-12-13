@@ -31,14 +31,14 @@ Database changes are migrations in `supabase/migrations/`; `supabase db reset` r
 
 `.env` settings (validated when a command starts):
 
-| Name                                   | Default        | What                                                                    |
-| -------------------------------------- | -------------- | ----------------------------------------------------------------------- |
-| `GEMINI_API_KEY`                       | none           | Google AI Studio key. Needed by taxonomy, tag, concepts, gen and check. |
-| `REFERENCE_DIR`                        | `../reference` | ICAI PDFs, read only.                                                   |
-| `CONTENT_DIR`                          | `../content`   | Everything the pipeline writes. Never committed.                        |
-| `NEXT_PUBLIC_SUPABASE_URL`             | none           | Supabase project URL (app and `load`).                                  |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | none           | Supabase publishable key (app).                                         |
-| `SUPABASE_SECRET_KEY`                  | none           | Supabase secret key, only for `load`. Never in Vercel or app code.      |
+| Name                                   | Default        | What                                                                                       |
+| -------------------------------------- | -------------- | ------------------------------------------------------------------------------------------ |
+| `GEMINI_API_KEY`                       | none           | Google AI Studio key. Needed by taxonomy, tag, concepts, gen and check.                    |
+| `REFERENCE_DIR`                        | `../reference` | ICAI PDFs, read only.                                                                      |
+| `CONTENT_DIR`                          | `../content`   | Everything the pipeline writes. Never committed.                                           |
+| `NEXT_PUBLIC_SUPABASE_URL`             | none           | Supabase project URL (app and `load`).                                                     |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | none           | Supabase publishable key (app).                                                            |
+| `SUPABASE_SECRET_KEY`                  | none           | Supabase secret key, only for `load`, `reports` and `review`. Never in Vercel or app code. |
 
 Expected reference layout: `MTP/MTP.pdf` (Group I model test papers set for May 2025 onwards: older 15 x 2-mark pattern, used for topics and style only), `MTP/MTP1-Jan-2027-Group1.pdf` (the attempt's own MTP, which sets the mock shape once added), and one folder per paper (`P1-Accounting`, `P2-Law`, `P3-Taxation`) with `Initial-Pages*.pdf`, past MCQ papers named like `P2-Sep-2026.pdf`, `RTP-Jan-2027.pdf`, and for P3 the statutory update `P3-Statutory-Update-May-2026-P-1.pdf` and `-P-2.pdf`.
 
@@ -130,6 +130,12 @@ Both commands use `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `.en
 - `pnpm review --id P2-B001-Q003 --retire` withdraws it: everyone gets its marks, submitted attempts holding it are re-scored, and its mocks unpause. A retired question stays retired.
 
 Fix the cause in the content too (the concept list or the batch), so the next generation run does not repeat it.
+
+### Deploying
+
+Vercel builds every push to `main`. The Vercel project has only two environment variables, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; the secret key never goes there. The site's own address for `robots.txt`, `sitemap.xml` and the share image comes from Vercel's production domain (`VERCEL_PROJECT_PRODUCTION_URL`), so nothing changes if the domain does, except the Supabase and Google settings below. Every page sends security headers (content policy, no framing, no sniffing) from `next.config.ts`; attempts and results also send `noindex`.
+
+If the site's address changes, update it in Supabase (Authentication > URL Configuration: Site URL and Redirect URLs `<site>/auth/callback`) and in the Google OAuth client (Authorized JavaScript origins).
 
 ### Free tier
 
