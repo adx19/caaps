@@ -13,7 +13,10 @@ const PAPERS: Partial<Record<PaperCode, string>> = {
   P3: "Taxation",
 };
 
-/** Upserts a paper's taxonomy, blueprint, passed questions, cases and named mocks into Supabase. Safe to re-run. */
+/**
+ * Loads a paper into Supabase. Safe to re-run daily: taxonomy and blueprint are upserted, but questions,
+ * cases, named mocks and their items are insert-only, so a row students may already have answered is never changed.
+ */
 export async function load(ctx: Ctx, paper: PaperCode) {
   const { supabaseUrl, supabaseSecretKey } = ctx.env;
   if (!supabaseUrl || !supabaseSecretKey)
@@ -57,10 +60,14 @@ export async function load(ctx: Ctx, paper: PaperCode) {
     .single();
   if (bp.error) throw new Error(`load blueprint: ${bp.error.message}`);
   if (rows.cases.length)
-    await step("cases", () => db.from("cases").upsert(rows.cases, { onConflict: "local_id" }));
+    await step("cases", () =>
+      db.from("cases").upsert(rows.cases, { onConflict: "local_id", ignoreDuplicates: true }),
+    );
   if (rows.questions.length)
     await step("questions", () =>
-      db.from("questions").upsert(rows.questions, { onConflict: "local_id" }),
+      db
+        .from("questions")
+        .upsert(rows.questions, { onConflict: "local_id", ignoreDuplicates: true }),
     );
   for (const m of rows.mocks) {
     if (m.blueprint_version !== bp.data.version)
@@ -72,13 +79,15 @@ export async function load(ctx: Ctx, paper: PaperCode) {
         .from("mocks")
         .upsert(
           { id: m.id, paper, blueprint_id: bp.data.id, number: m.number, title: m.title },
-          { onConflict: "paper,number" },
+          { onConflict: "paper,number", ignoreDuplicates: true },
         ),
     );
   }
   if (rows.mock_items.length)
     await step("mock items", () =>
-      db.from("mock_items").upsert(rows.mock_items, { onConflict: "mock_id,position" }),
+      db
+        .from("mock_items")
+        .upsert(rows.mock_items, { onConflict: "mock_id,position", ignoreDuplicates: true }),
     );
 
   console.log(
