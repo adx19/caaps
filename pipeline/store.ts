@@ -55,6 +55,8 @@ export function contentPaths(contentDir: string) {
     fileCache: path.join(contentDir, ".work", "uploaded-files.json"),
     /** Gemini requests per model per Pacific day, for the daily quota. */
     callLog: path.join(contentDir, ".work", "calls.json"),
+    /** Concepts G1 refused or V1 flagged as wrong, for fixing the concept lists by hand. */
+    conceptIssues: path.join(contentDir, "concept-issues.md"),
   };
 }
 export type Paths = ReturnType<typeof contentPaths>;

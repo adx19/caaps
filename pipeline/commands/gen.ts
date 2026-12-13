@@ -15,8 +15,11 @@ import {
 import { config, paperConfig } from "../config.ts";
 import { callJson } from "../gemini.ts";
 import { balancedKeys, LETTERS } from "../lib/keys.ts";
+import { topicRange } from "../lib/mocks.ts";
 import { rng } from "../lib/rng.ts";
 import { GenOut, type QOut } from "../model-schemas.ts";
+import { logConceptIssue } from "../lib/concept-issues.ts";
+import { modelsFor } from "../models.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, list, readJson, writeJson } from "../store.ts";
 import type { Ctx } from "./context.ts";
@@ -90,7 +93,8 @@ type PoolEntry = {
 /**
  * Chooses topics, concepts, marks, difficulty, kind and balanced key letters for one batch.
  * A chapter's unused concepts all go before any used one is reused. A case stays inside one
- * chapter and shrinks to what that chapter has left (never below 3); missing case slots become standalone.
+ * chapter and shrinks to what that chapter has left and to its topic limit in a named mock (never below 3);
+ * missing case slots become standalone.
  */
 export function planSlots(input: {
   blueprint: Blueprint;
@@ -165,12 +169,14 @@ export function planSlots(input: {
   let leftover = 0;
   for (let i = 0; i < input.cases; i++) {
     const want = b.case_size.min + Math.floor(r() * (b.case_size.max - b.case_size.min + 1));
-    const ch = pickChapter((c) => available(c) >= 3);
+    // A case must fit in a named mock: no bigger than the chapter's topic limit there.
+    const room = (c: string) => Math.min(available(c), topicRange(b, c)[1]);
+    const ch = pickChapter((c) => room(c) >= 3);
     if (!ch) {
       leftover += want;
       continue;
     }
-    const size = Math.min(want, available(ch));
+    const size = Math.min(want, room(ch));
     leftover += want - size;
     const twos = Math.max(1, Math.round((size * 7) / 23));
     caseSlots.push(Array.from({ length: size }, (_, j) => takeSlot(ch, j < twos ? 2 : 1)));
@@ -350,7 +356,7 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
     const task = taskText(slotsOf, group);
     console.log(`G1 call ${g + 1}/${plan.groups.length}: ${task}`);
     const reply = await callJson(ctx.transport(), GenOut, {
-      model: config.models.generate,
+      model: modelsFor(plan.batch_id).generate,
       prompt: genPrompt(
         paper,
         slots,
@@ -375,7 +381,7 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
     applicable_to: paperConfig(paper).applicable.to,
     blueprint_version: config.blueprintVersion,
     prompt_version: prompt.version,
-    model: config.models.generate,
+    model: modelsFor(plan.batch_id).generate,
     created_at: new Date().toISOString(),
     cases: [],
     standalone: [],
@@ -387,7 +393,18 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
     const slotOf = (local: number) => plan.slots[ids[local] ?? -1];
     const skip = (local: number, reason: string) =>
       batch.skipped.push({ slot_index: ids[local] ?? local, reason });
-    for (const s of reply.skipped) skip(s.slot_index, s.reason);
+    for (const s of reply.skipped) {
+      skip(s.slot_index, s.reason);
+      const slot = slotOf(s.slot_index);
+      if (slot && !s.reason.startsWith("threshold"))
+        logConceptIssue(ctx.paths.conceptIssues, {
+          paper,
+          question: `${plan.batch_id} slot ${slot.slot_index}`,
+          concept: `${slot.concept_id} ${slot.concept}`,
+          by: "G1 refused",
+          note: s.reason,
+        });
+    }
     const build = (os: QOut[]) => {
       const out: Question[] = [];
       for (const o of os) {

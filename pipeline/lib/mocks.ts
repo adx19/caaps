@@ -15,7 +15,8 @@ export type MockPick = { items: { question_id: string; case_id: string | null }[
 
 const DIFFS = ["easy", "medium", "hard"] as const;
 
-function topicRange(b: Blueprint, topic: string): [number, number] {
+/** How many questions of a chapter a named mock may hold: [min, max]. */
+export function topicRange(b: Blueprint, topic: string): [number, number] {
   const t = b.topic_weights.find((x) => x.topic_code === topic);
   const target = (t?.weight ?? 0) * 23;
   return [

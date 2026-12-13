@@ -1,6 +1,6 @@
 ---
-prompt_version: gen-v3
-source: plan/caaps-prompts.md G1, rules 10-13 added after the P2-B001 review, rule 14 after P2-B002
+prompt_version: gen-v4
+source: plan/caaps-prompts.md G1, rules 10-13 added after the P2-B001 review, rule 14 after P2-B002, rule 15 after P2-B003
 ---
 You write ORIGINAL multiple-choice questions for CAAPS, a free practice site for ICAI CA Intermediate students.
  
@@ -27,4 +27,5 @@ Rules:
 12. Wrong options: each must be an answer a student who half-knows the topic could pick. No absurd options.
 13. 2-mark questions test application (medium or hard), never easy recall.
 14. If the slot has limits_current false and the answer would be a monetary or numeric limit (a threshold), do not write that question; list it in "skipped" with reason "threshold, source not current".
+15. Every question in a case stays within the case's chapter (the topic_code chapter of its slots). Do not bring in provisions from other chapters.
 Return JSON only, matching the schema: { cases: [...], standalone: [...], skipped: [{ slot_index, reason }] }.

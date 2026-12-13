@@ -15,11 +15,11 @@ export const config = {
     tag: "gemini-3.5-flash-lite",
     /** R2 concept lists. */
     concepts: "gemini-3.5-flash-lite",
-    /** G1 generator. */
+    /** G1 generator for odd batches (V1 for even ones; see pipeline/models.ts). */
     generate: "gemini-3.8-flash",
     /** V2 explanation check (cheap; the key is given, only the explanation is judged). Rewrites use the generator. */
     explain: "gemini-3.5-flash-lite",
-    /** V1 blind verifier: a different model from the generator, for a more independent second opinion. */
+    /** V1 blind verifier for odd batches (G1 for even ones). Never the same model as G1 in a batch. */
     verify: "gemini-3.6-flash",
   },
   /** Requests per minute we allow ourselves per model (kept under the free-tier limit). */

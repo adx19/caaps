@@ -8,6 +8,7 @@ import {
   type Taxonomy,
 } from "../../src/lib/schema/index.ts";
 import { q } from "../../src/lib/schema/test-fixtures.ts";
+import { topicRange } from "../lib/mocks.ts";
 import { rng } from "../lib/rng.ts";
 import { groupCalls, planSlots, usedConceptIds } from "./gen.ts";
 
@@ -209,6 +210,28 @@ describe("planSlots: cases", () => {
         const one = caseSlots[0]!;
         expect(one.length).toBeGreaterThanOrEqual(3);
         expect(new Set(one.map((i) => chapterOfSlot(p.slots[i]!.topic_code))).size).toBe(1);
+      }),
+    );
+  });
+
+  it("never makes a case bigger than a named mock allows for its chapter", () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        // P2.C01 weight 0.1: 2.3 questions per mock, so at most 3; P2.C02 weight 0.9: at most 21.
+        const b = bp(0.1, 0.9, 6);
+        const p = planSlots({
+          blueprint: b,
+          taxonomy: tax2,
+          concepts,
+          used: new Set(),
+          standalone: 0,
+          cases: 1,
+          r: rng(seed),
+        });
+        for (const c of p.groups.flatMap((g) => g.cases)) {
+          const ch = chapterOfSlot(p.slots[c[0]!]!.topic_code);
+          expect(c.length).toBeLessThanOrEqual(topicRange(b, ch)[1]);
+        }
       }),
     );
   });

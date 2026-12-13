@@ -13,6 +13,8 @@ import { LETTERS } from "../lib/keys.ts";
 import { decide, questionText, ruleChecks } from "../lib/rules.ts";
 import { keyImbalance } from "../lib/keys.ts";
 import { GenOut } from "../model-schemas.ts";
+import { logConceptIssue } from "../lib/concept-issues.ts";
+import { modelsFor } from "../models.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, readJson, writeJson, writeText } from "../store.ts";
 import type { Ctx } from "./context.ts";
@@ -80,6 +82,7 @@ export async function verifyMany(
   transport: Transport,
   paper: PaperCode,
   items: readonly Item[],
+  model: string = config.models.verify,
 ): Promise<(VerifierResult | undefined)[]> {
   const out: (VerifierResult | undefined)[] = Array.from({ length: items.length }, () => undefined);
   for (let i = 0; i < items.length; i += config.verifyPerCall) {
@@ -90,7 +93,7 @@ export async function verifyMany(
       )
       .join("\n\n");
     const reply = await callJson(transport, VerifyOut, {
-      model: config.models.verify,
+      model,
       prompt: fill(loadPrompt("verify").text, {
         attempt: config.attempt,
         applicability_block: paperConfig(paper).applicability,
@@ -155,6 +158,7 @@ export async function rewriteExplanations(
   transport: Transport,
   paper: PaperCode,
   items: readonly (Item & { note: string })[],
+  model: string = config.models.generate,
 ): Promise<(string | undefined)[]> {
   const out: (string | undefined)[] = Array.from({ length: items.length }, () => undefined);
   for (let i = 0; i < items.length; i += config.explainPerCall) {
@@ -170,7 +174,7 @@ export async function rewriteExplanations(
       )
       .join("\n\n");
     const reply = await callJson(transport, RewriteOut, {
-      model: config.models.generate,
+      model,
       prompt: fill(loadPrompt("explain-fix").text, {
         attempt: config.attempt,
         applicability_block: paperConfig(paper).applicability,
@@ -189,6 +193,7 @@ export async function rewriteExplanations(
 async function regenerate(
   ctx: Ctx,
   paper: PaperCode,
+  model: string,
   q: Question,
   scenario: string | null,
   note: string,
@@ -223,12 +228,23 @@ async function regenerate(
     genPrompt(paper, [slot], task, "(see the earlier version's slot)") +
     fill(loadPrompt("regen-note").text, { note });
   const reply = await callJson(ctx.transport(), GenOut, {
-    model: config.models.generate,
+    model,
     prompt,
     docs: [],
   });
   const o = reply.standalone[0] ?? reply.cases[0]?.questions[0];
-  if (!o) return `generator skipped it: ${reply.skipped[0]?.reason ?? "no question returned"}`;
+  if (!o) {
+    const reason = reply.skipped[0]?.reason ?? "no question returned";
+    if (reply.skipped[0] && !reason.startsWith("threshold"))
+      logConceptIssue(ctx.paths.conceptIssues, {
+        paper,
+        question: q.local_id,
+        concept: q.concept,
+        by: "G1 refused",
+        note: reason,
+      });
+    return `generator skipped it: ${reason}`;
+  }
   const parsed = toQuestion({ ...o, slot_index: 0 }, slot, q.local_id);
   return parsed.success
     ? parsed.data
@@ -279,6 +295,7 @@ export async function check(ctx: Ctx, batchId: string) {
       ctx.transport(),
       paper,
       toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario, outline: c.it.outline })),
+      modelsFor(batchId).verify,
     );
     for (const { it, rules } of checked) {
       const id = it.q.local_id;
@@ -288,12 +305,31 @@ export async function check(ctx: Ctx, batchId: string) {
         console.log(`  ${id}: no verdict returned; checked on the next run`);
         continue;
       }
+      if (
+        verifier &&
+        (verifier.answer === null ||
+          verifier.flags.some((f) => f === "outdated_law" || f === "no_correct"))
+      )
+        logConceptIssue(ctx.paths.conceptIssues, {
+          paper,
+          question: id,
+          concept: it.current.concept,
+          by: "V1 flagged",
+          note: `${verifier.flags.join(", ") || "no answer"}: ${verifier.flag_note || verifier.working}`,
+        });
       const d = verifier
         ? decide(it.current.correct_index, verifier, rules.failed)
         : { status: "retry" as const, reason: `code checks failed: ${rules.failed.join("; ")}` };
       if (d.status === "retry" && !it.regenerated) {
         console.log(`  ${id} regenerating: ${d.reason}`);
-        const regen = await regenerate(ctx, paper, it.current, it.scenario, d.reason!);
+        const regen = await regenerate(
+          ctx,
+          paper,
+          modelsFor(batchId).generate,
+          it.current,
+          it.scenario,
+          d.reason!,
+        );
         if (typeof regen !== "string") {
           next.push({ ...it, current: regen, regenerated: true });
           continue;
@@ -364,7 +400,9 @@ async function explanationPass(
   const flagged = kept.flatMap((it, i) =>
     first[i] && !first[i].ok ? [{ ...it, note: first[i].note ?? "" }] : [],
   );
-  const texts = flagged.length ? await rewriteExplanations(ctx.transport(), paper, flagged) : [];
+  const texts = flagged.length
+    ? await rewriteExplanations(ctx.transport(), paper, flagged, modelsFor(batchId).generate)
+    : [];
   const fixed = flagged.flatMap((it, i) =>
     texts[i] ? [{ ...it, q: { ...it.q, explanation: texts[i] } }] : [],
   );
@@ -408,7 +446,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
   const lines = [
     `# Check report ${batch.batch_id}`,
     "",
-    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), verifier ${config.models.verify} (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
+    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), verifier ${modelsFor(batch.batch_id).verify} (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
     "",
     "| Total | Passed | Held | Dropped | Regenerated | Not checked yet | Skipped by generator |",
     "|---|---|---|---|---|---|---|",
