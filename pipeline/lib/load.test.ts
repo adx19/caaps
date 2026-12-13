@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vite-plus/test";
+import { Batch, type CheckFile, type Mock, type Taxonomy } from "../../src/lib/schema/index.ts";
+import { q as base } from "../../src/lib/schema/test-fixtures.ts";
+import { buildLoad, uuidFor } from "./load.ts";
+
+const q = (over: Record<string, unknown>) => base({ topic_code: "P2.C01.1", ...over });
+const sid = (n: number) => `P2-B001-Q${String(n).padStart(3, "0")}`;
+const batch = Batch.parse({
+  batch_id: "P2-B001",
+  paper: "P2",
+  attempt: "JAN-2027",
+  applicable_from: "JAN-2027",
+  applicable_to: null,
+  blueprint_version: 1,
+  prompt_version: "gen-v1",
+  model: "gemini-test",
+  created_at: "2026-12-13T00:00:00.000Z",
+  cases: [
+    {
+      local_id: "P2-B001-C01",
+      scenario: "A company scenario. ".repeat(20),
+      questions: [1, 2, 3].map((n) =>
+        q({ local_id: `P2-B001-C01-Q${n}`, stem: `Case question number ${n}?` }),
+      ),
+    },
+  ],
+  standalone: Array.from({ length: 24 }, (_, i) =>
+    q({ local_id: sid(i + 1), stem: `Standalone question number ${i + 1}?` }),
+  ),
+  skipped: [],
+});
+
+const result = {
+  batch_id: "P2-B001",
+  prompt_version: "verify-v2",
+  model: "v",
+  blind_index: 0,
+  blind_agrees: true,
+  calc_ok: null,
+  calc_value: null,
+  dup_of: null,
+  dup_score: 0,
+  checks_passed: [],
+  checks_failed: [],
+};
+const item = (status: "passed" | "held" | "dropped", replacement?: unknown) => ({
+  status,
+  regenerated: Boolean(replacement),
+  result,
+  verifier: null,
+  reason: null,
+  ...(replacement ? { replacement } : {}),
+});
+const check: CheckFile = {
+  batch_id: "P2-B001",
+  items: {
+    "P2-B001-C01-Q1": item("passed"),
+    "P2-B001-C01-Q2": item("passed"),
+    "P2-B001-C01-Q3": item("dropped"),
+    ...Object.fromEntries(
+      batch.standalone.map((s, i) => [s.local_id, item(i === 23 ? "held" : "passed")]),
+    ),
+    [sid(1)]: item(
+      "passed",
+      q({ local_id: sid(1), stem: "The regenerated stem of question one?" }),
+    ),
+  },
+};
+
+const taxonomy: Taxonomy = {
+  paper: "P2",
+  edition: "July, 2024",
+  topics: [
+    { code: "P2.C01.1", name: "Unit one", level: "unit" },
+    { code: "P2.C01", name: "Chapter one", level: "chapter" },
+  ],
+};
+
+const mock: Mock = {
+  paper: "P2",
+  attempt: "JAN-2027",
+  blueprint_version: 1,
+  number: 1,
+  title: "P2 Mock 1",
+  items: Array.from({ length: 23 }, (_, i) => ({
+    position: i + 1,
+    question_id: sid(i + 1),
+    case_id: null,
+  })),
+};
+
+const load = (mocks: Mock[] = [mock]) =>
+  buildLoad({ taxonomy, batches: [{ batch, check }], mocks });
+
+describe("buildLoad", () => {
+  it("loads only passed questions, in their final (regenerated) form", () => {
+    const rows = load();
+    const ids = rows.questions.map((r) => r.local_id);
+    expect(ids).toContain("P2-B001-C01-Q1");
+    expect(ids).not.toContain("P2-B001-C01-Q3");
+    expect(ids).not.toContain(sid(24));
+    expect(rows.questions.find((r) => r.local_id === sid(1))?.stem).toBe(
+      "The regenerated stem of question one?",
+    );
+  });
+
+  it("never sends a status, so a reviewer's approval survives a reload", () => {
+    for (const r of load().questions) expect(r).not.toHaveProperty("status");
+  });
+
+  it("links case questions to their case and keeps ids stable across runs", () => {
+    const a = load();
+    const b = load();
+    expect(a).toEqual(b);
+    const caseRow = a.cases.find((c) => c.local_id === "P2-B001-C01");
+    expect(caseRow?.id).toBe(uuidFor("case:P2-B001-C01"));
+    expect(a.questions.find((r) => r.local_id === "P2-B001-C01-Q1")?.case_id).toBe(caseRow?.id);
+    expect(a.mock_items[0]).toEqual({
+      mock_id: uuidFor("mock:P2:1"),
+      position: 1,
+      question_id: uuidFor(`question:${sid(1)}`),
+    });
+  });
+
+  it("puts chapters before units so each unit's parent exists", () => {
+    const rows = load();
+    expect(rows.topics.map((t) => t.code)).toEqual(["P2.C01", "P2.C01.1"]);
+    expect(rows.topics[1]).toMatchObject({ parent_code: "P2.C01", edition: "July, 2024" });
+  });
+
+  it("refuses a mock that uses a question which did not pass", () => {
+    const bad = {
+      ...mock,
+      items: mock.items.map((it, i) => (i === 0 ? { ...it, question_id: sid(24) } : it)),
+    };
+    expect(() => load([bad])).toThrow(/P2 Mock 1.*P2-B001-Q024/);
+  });
+
+  it("refuses a question whose topic is not in the taxonomy", () => {
+    const t = { ...taxonomy, topics: taxonomy.topics.filter((x) => x.level === "chapter") };
+    expect(() => buildLoad({ taxonomy: t, batches: [{ batch, check }], mocks: [] })).toThrow(
+      /P2.C01.1/,
+    );
+  });
+
+  it("makes version-4 style UUIDs", () => {
+    expect(uuidFor("x")).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+});

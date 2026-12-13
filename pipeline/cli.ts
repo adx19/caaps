@@ -3,6 +3,7 @@ import { PaperCode } from "../src/lib/schema/index.ts";
 import { check, approve } from "./commands/check.ts";
 import { makeContext, quota } from "./commands/context.ts";
 import { gen } from "./commands/gen.ts";
+import { load } from "./commands/load.ts";
 import { mocks } from "./commands/mocks.ts";
 import { blueprint, concepts, tag, taxonomy } from "./commands/read.ts";
 import { QuotaStop } from "./gemini.ts";
@@ -16,6 +17,7 @@ const USAGE = `Usage (pnpm <command> ...):
   check     --batch P2-B001
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
   mocks     --paper P1|P2|P3 --count <named mocks>
+load      --paper P1|P2|P3
   quota     (today's Gemini requests per model and what is left)`;
 
 const { positionals, values } = parseArgs({
@@ -86,6 +88,9 @@ try {
       break;
     case "mocks":
       mocks(ctx, paper(), int(values.count, "count"));
+      break;
+    case "load":
+      await load(ctx, paper());
       break;
     default:
       console.log(USAGE);

@@ -8,6 +8,8 @@ const Env = z.object({
   GEMINI_API_KEY: z.string().min(10).optional(),
   REFERENCE_DIR: z.string().min(1).default("../reference"),
   CONTENT_DIR: z.string().min(1).default("../content"),
+  NEXT_PUBLIC_SUPABASE_URL: z.url().optional(),
+  SUPABASE_SECRET_KEY: z.string().min(20).optional(),
 });
 
 /** The .env to load: the repo's own, else the one in the folder above the repo (kept outside git), else none. */
@@ -31,6 +33,8 @@ export function loadEnv() {
     geminiKey: parsed.data.GEMINI_API_KEY,
     referenceDir: path.resolve(ROOT, parsed.data.REFERENCE_DIR),
     contentDir: path.resolve(ROOT, parsed.data.CONTENT_DIR),
+    supabaseUrl: parsed.data.NEXT_PUBLIC_SUPABASE_URL,
+    supabaseSecretKey: parsed.data.SUPABASE_SECRET_KEY,
   };
 }
 export type Env = ReturnType<typeof loadEnv>;
