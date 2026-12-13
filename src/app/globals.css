@@ -1,0 +1,115 @@
+/* Design tokens: "Audit report ledger" (plan/caaps-scope.md). Block 6 does the full design pass. */
+:root {
+  --color-paper: #f6f8f5;
+  --color-rule: #d6e3dc;
+  --color-ink: #1c2b45;
+  --color-green: #2e6b52;
+  --color-brass: #b7862f;
+  --color-pencil: #b5534a;
+  --color-coral: #c96f5b;
+  --color-night: #141c2b;
+
+  --font-heading: var(--font-young-serif), Georgia, serif;
+  --font-body: var(--font-literata), Georgia, serif;
+  --font-figures: var(--font-courier-prime), "Courier New", monospace;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+  --measure: 70ch;
+  --radius: 4px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  line-height: 1.6;
+}
+
+h1,
+h2 {
+  font-family: var(--font-heading);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+a {
+  color: var(--color-green);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-green);
+  outline-offset: 2px;
+}
+
+.site-header,
+.site-footer,
+main {
+  width: min(100% - 2 * var(--space-3), var(--measure));
+  margin-inline: auto;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.brand {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+main {
+  flex: 1;
+  padding-block: var(--space-5);
+}
+
+.button {
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-green);
+  border-radius: var(--radius);
+  background: var(--color-green);
+  color: var(--color-paper);
+  cursor: pointer;
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--color-green);
+}
+
+.site-footer {
+  padding-block: var(--space-4);
+  border-top: 3px double var(--color-rule);
+  font-size: 0.875rem;
+}

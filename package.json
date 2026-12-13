@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "verify": "vp check && vp test",
     "test": "vp test",
     "taxonomy": "vpx pipeline/cli.ts taxonomy",
@@ -14,16 +17,26 @@
     "check": "vpx pipeline/cli.ts check",
     "approve": "vpx pipeline/cli.ts approve",
     "mocks": "vpx pipeline/cli.ts mocks",
-    "quota": "vpx pipeline/cli.ts quota"
+    "quota": "vpx pipeline/cli.ts quota",
+    "db:test": "supabase test db",
+    "load": "vpx pipeline/cli.ts load"
   },
   "dependencies": {
     "@google/genai": "3.9.0",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
     "mathjs": "15.3.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "fast-check": "4.11.0",
+    "supabase": "3.6.0",
     "typescript": "7.0.2",
     "vite-plus": "1.10.0"
   },

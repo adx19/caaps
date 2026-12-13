@@ -7,3 +7,7 @@ playwright-report/
 .env.*
 !.env.example
 *.log
+.next/
+next-env.d.ts
+*.tsbuildinfo
+supabase/.temp/
