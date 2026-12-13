@@ -31,9 +31,10 @@ export default async function Paper({
       </>
     );
 
-  const [{ data: m }, { data: a }] = await Promise.all([
+  const [{ data: m }, { data: a }, { data: h }] = await Promise.all([
     supabase.from("mocks").select("id, number, title").eq("paper", paper).order("number"),
     supabase.from("attempts").select("id, mock_id, submitted_at").eq("paper", paper),
+    supabase.from("paused_mocks").select("mock_id"),
   ]);
   const mocks = z.array(MockRow).parse(m ?? []);
   const attempts = z
@@ -47,6 +48,12 @@ export default async function Paper({
       : attempts.some((x) => x.mock_id === id)
         ? "Taken"
         : null;
+  const paused = new Set(
+    z
+      .array(z.object({ mock_id: z.guid() }))
+      .parse(h ?? [])
+      .map((x) => x.mock_id),
+  );
 
   return (
     <>
@@ -62,16 +69,25 @@ export default async function Paper({
             </button>
           </form>
           {random === "none" && <p role="status">You have taken every mock for this paper.</p>}
+          {random === "paused" && (
+            <p role="status">
+              The mocks you have not taken are paused while reported questions are checked.
+            </p>
+          )}
           <ul className="mock-list">
             {mocks.map((mock) => (
               <li key={mock.id}>
                 <span>{mock.title}</span>
                 {status(mock.id) && <span className="mock-status">{status(mock.id)}</span>}
-                <form action={startMock.bind(null, mock.id)}>
-                  <button type="submit" className="button button-quiet">
-                    {status(mock.id) === "In progress" ? "Resume" : "Start"}
-                  </button>
-                </form>
+                {paused.has(mock.id) && status(mock.id) !== "In progress" ? (
+                  <span className="mock-status">Paused: a reported question is being checked.</span>
+                ) : (
+                  <form action={startMock.bind(null, mock.id)}>
+                    <button type="submit" className="button button-quiet">
+                      {status(mock.id) === "In progress" ? "Resume" : "Start"}
+                    </button>
+                  </form>
+                )}
               </li>
             ))}
           </ul>

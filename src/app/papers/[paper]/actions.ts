@@ -16,9 +16,10 @@ export async function startMock(mockId: string) {
 
 export async function startRandomMock(paper: string) {
   const supabase = await supabaseServer();
-  const [{ data: mocks }, { data: done }] = await Promise.all([
+  const [{ data: mocks }, { data: done }, { data: held }] = await Promise.all([
     supabase.from("mocks").select("id").eq("paper", paper),
     supabase.from("attempts").select("mock_id").eq("paper", paper).not("submitted_at", "is", null),
+    supabase.from("paused_mocks").select("mock_id"),
   ]);
   const ids = z
     .array(z.object({ id: Id }))
@@ -30,7 +31,16 @@ export async function startRandomMock(paper: string) {
       .parse(done ?? [])
       .map((a) => a.mock_id ?? ""),
   );
-  const pick = pickRandomMock(ids, taken, Math.random);
-  if (!pick) redirect(`/papers/${paper}?random=none`);
+  const paused = new Set(
+    z
+      .array(z.object({ mock_id: Id }))
+      .parse(held ?? [])
+      .map((p) => p.mock_id),
+  );
+  const pick = pickRandomMock(ids, taken, paused, Math.random);
+  if (!pick) {
+    const someLeft = ids.some((m) => !taken.has(m));
+    redirect(`/papers/${paper}?random=${someLeft ? "paused" : "none"}`);
+  }
   await startMock(pick);
 }
