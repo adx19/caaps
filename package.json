@@ -16,6 +16,7 @@
     "gen": "vpx pipeline/cli.ts gen",
     "check": "vpx pipeline/cli.ts check",
     "approve": "vpx pipeline/cli.ts approve",
+    "retire": "vpx pipeline/cli.ts retire",
     "mocks": "vpx pipeline/cli.ts mocks",
     "quota": "vpx pipeline/cli.ts quota",
     "db:test": "supabase test db",

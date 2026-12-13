@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { PaperCode } from "../src/lib/schema/index.ts";
-import { check, approve } from "./commands/check.ts";
+import { check, approve, retire } from "./commands/check.ts";
 import { makeContext, quota } from "./commands/context.ts";
 import { gen } from "./commands/gen.ts";
 import { load } from "./commands/load.ts";
@@ -16,6 +16,7 @@ const USAGE = `Usage (pnpm <command> ...):
   gen       --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
   check     --batch P2-B001
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
+retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
   mocks     --paper P1|P2|P3 --count <named mocks>
 load      --paper P1|P2|P3
   quota     (today's Gemini requests per model and what is left)`;
@@ -26,6 +27,7 @@ const { positionals, values } = parseArgs({
     paper: { type: "string" },
     batch: { type: "string" },
     ids: { type: "string" },
+    reason: { type: "string" },
     count: { type: "string" },
     cases: { type: "string", default: "1" },
     force: { type: "boolean", default: false },
@@ -46,6 +48,11 @@ const int = (v: string | undefined, name: string) => {
   if (!Number.isInteger(n) || n < 0) throw new Error(`--${name} must be a whole number`);
   return n;
 };
+const idList = () =>
+  need(values.ids, "ids")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 const batchId = () => {
   const b = need(values.batch, "batch");
   if (!/^P[1-6]-B\d{3}$/.test(b)) throw new Error("--batch looks like P2-B001");
@@ -74,14 +81,10 @@ try {
       await check(ctx, batchId());
       break;
     case "approve":
-      approve(
-        ctx,
-        batchId(),
-        need(values.ids, "ids")
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      );
+      approve(ctx, batchId(), idList());
+      break;
+    case "retire":
+      retire(ctx, batchId(), idList(), need(values.reason, "reason"));
       break;
     case "quota":
       quota(ctx);
