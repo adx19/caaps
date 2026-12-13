@@ -1,9 +1,27 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
 import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
+import { signInWithGoogle } from "../../auth/actions.ts";
 import { startMock, startRandomMock } from "./actions.ts";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ paper: string }>;
+}): Promise<Metadata> {
+  const { paper } = await params;
+  const supabase = await supabaseServer();
+  const { data } = await supabase
+    .from("papers")
+    .select("code, name")
+    .eq("code", paper)
+    .maybeSingle();
+  const p = PaperRow.safeParse(data);
+  return { title: p.success ? `${p.data.code}: ${p.data.name}` : "Paper not found" };
+}
 
 export default async function Paper({
   params,
@@ -28,6 +46,11 @@ export default async function Paper({
       <>
         <h1>{info.name}</h1>
         <p>Sign in with Google to take a mock.</p>
+        <form action={signInWithGoogle}>
+          <button type="submit" className="button">
+            Sign in with Google
+          </button>
+        </form>
       </>
     );
 

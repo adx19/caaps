@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import * as z from "zod";
 import { PaperRow } from "../../lib/schema/app.ts";
 import { supabaseServer } from "../../lib/supabase/server.ts";
+
+export const metadata: Metadata = { title: "Papers" };
 
 export default async function Papers() {
   const supabase = await supabaseServer();
@@ -11,7 +14,7 @@ export default async function Papers() {
     <>
       <h1>Group I papers</h1>
       {papers.length ? (
-        <ul>
+        <ul className="mock-list">
           {papers.map((p) => (
             <li key={p.code}>
               <Link href={`/papers/${p.code}`}>

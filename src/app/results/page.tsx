@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import * as z from "zod";
 import { dateIST } from "../../lib/results.ts";
 import { AttemptRow } from "../../lib/schema/app.ts";
 import { supabaseServer } from "../../lib/supabase/server.ts";
+
+export const metadata: Metadata = { title: "Results" };
 
 export default async function Results() {
   const supabase = await supabaseServer();
@@ -16,7 +19,7 @@ export default async function Results() {
     <>
       <h1>Results</h1>
       {attempts.length ? (
-        <ul>
+        <ul className="mock-list">
           {attempts.map((a) => (
             <li key={a.id}>
               <Link href={`/results/${a.id}`}>

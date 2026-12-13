@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
@@ -16,6 +17,8 @@ import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { reportQuestion } from "./actions.ts";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
+
+export const metadata: Metadata = { title: "CAAPS score" };
 
 export default async function Result({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

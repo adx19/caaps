@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import * as z from "zod";
 import {
@@ -8,6 +9,8 @@ import {
 } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { MockRunner } from "./mock-runner.tsx";
+
+export const metadata: Metadata = { title: "Mock" };
 
 export default async function Attempt({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
