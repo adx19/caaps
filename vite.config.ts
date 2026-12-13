@@ -9,6 +9,6 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   test: {
-    include: ["src/**/*.test.ts", "pipeline/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "pipeline/**/*.test.ts", "e2e/**/*.test.ts"],
   },
 });
