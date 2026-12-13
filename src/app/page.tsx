@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Motif } from "./motif.tsx";
 
 export default function Home() {
   return (
     <>
+      <Motif kind="balance-sheet" />
       <h1>Free mock tests for CA Intermediate Group I</h1>
       <p>
         Timed MCQ mocks for Advanced Accounting, Corporate and Other Laws, and Taxation. Each mock:

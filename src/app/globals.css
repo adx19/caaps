@@ -21,6 +21,7 @@
   --measure: 70ch;
   --radius: 4px;
   --tap: 2.75rem;
+  --motif-opacity: 0.07;
   --color-option-border: color-mix(in oklab, var(--color-ink), transparent 60%);
   --color-green-hover: color-mix(in oklab, var(--color-green), black 15%);
   --color-green-tint: color-mix(in oklab, var(--color-green), transparent 92%);
@@ -204,6 +205,23 @@ main {
 .score {
   font-family: var(--font-heading);
   font-size: 2.5rem;
+}
+
+/* Motif: one faint, still CA object behind the page (never on mock pages). */
+.motif {
+  position: fixed;
+  z-index: -1;
+  top: 6rem;
+  right: 2vw;
+  width: min(26rem, 45vw);
+  opacity: var(--motif-opacity);
+  pointer-events: none;
+  font-family: var(--font-figures);
+  font-size: 14px;
+}
+
+.motif text {
+  stroke: none;
 }
 
 /* Mock runner: question left, navigator fixed right on laptops; bottom sheet on phones. */
@@ -511,6 +529,13 @@ dialog::backdrop {
 }
 
 @media (width < 900px) {
+  .motif {
+    top: auto;
+    bottom: 1rem;
+    width: 75vw;
+    --motif-opacity: 0.05;
+  }
+
   /* Tap targets of at least 44px outside running text. */
   .button,
   summary {

@@ -6,6 +6,7 @@ import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { signInWithGoogle } from "../../auth/actions.ts";
 import { startMock, startRandomMock } from "./actions.ts";
+import { Motif } from "../../motif.tsx";
 
 export async function generateMetadata({
   params,
@@ -44,6 +45,7 @@ export default async function Paper({
   if (!claims?.claims)
     return (
       <>
+        <Motif kind="ledger" />
         <h1>{info.name}</h1>
         <p>Sign in with Google to take a mock.</p>
         <form action={signInWithGoogle}>
@@ -80,6 +82,7 @@ export default async function Paper({
 
   return (
     <>
+      <Motif kind="ledger" />
       <h1>
         {info.code}: {info.name}
       </h1>

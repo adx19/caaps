@@ -4,6 +4,7 @@ import * as z from "zod";
 import { dateIST } from "../../lib/results.ts";
 import { AttemptRow } from "../../lib/schema/app.ts";
 import { supabaseServer } from "../../lib/supabase/server.ts";
+import { Motif } from "../motif.tsx";
 
 export const metadata: Metadata = { title: "Results" };
 
@@ -17,6 +18,7 @@ export default async function Results() {
   const attempts = z.array(AttemptRow).parse(data ?? []);
   return (
     <>
+      <Motif kind="t-account" />
       <h1>Results</h1>
       {attempts.length ? (
         <ul className="mock-list">

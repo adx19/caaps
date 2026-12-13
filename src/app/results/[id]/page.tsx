@@ -15,6 +15,7 @@ import {
 } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { reportQuestion } from "./actions.ts";
+import { Motif } from "../../motif.tsx";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 
@@ -35,6 +36,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
   if (!a.submitted_at || a.score === null)
     return (
       <>
+        <Motif kind="t-account" />
         <h1>Not submitted yet</h1>
         <p>
           <Link href={`/attempts/${id}`}>Back to the mock</Link>
@@ -86,6 +88,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
 
   return (
     <>
+      <Motif kind="t-account" />
       <h1>CAAPS score</h1>
       <p className="score figures">
         {a.score} / {a.max_score} ({Math.round((a.score / a.max_score) * 100)}%)

@@ -3,6 +3,7 @@ import Link from "next/link";
 import * as z from "zod";
 import { PaperRow } from "../../lib/schema/app.ts";
 import { supabaseServer } from "../../lib/supabase/server.ts";
+import { Motif } from "../motif.tsx";
 
 export const metadata: Metadata = { title: "Papers" };
 
@@ -12,6 +13,7 @@ export default async function Papers() {
   const papers = z.array(PaperRow).parse(data ?? []);
   return (
     <>
+      <Motif kind="ledger" />
       <h1>Group I papers</h1>
       {papers.length ? (
         <ul className="mock-list">

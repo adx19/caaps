@@ -1,6 +1,6 @@
 import { PAPER } from "./global-setup.ts";
 import { expect, test } from "./fixtures.ts";
-import { navigator, option, startMock } from "./helpers.ts";
+import { navigator, option, startMock, submitMock } from "./helpers.ts";
 
 test("the home page says what CAAPS is and how its questions are made", async ({ page }) => {
   await page.goto("/");
@@ -103,4 +103,26 @@ test("buttons and links outside running text are at least 44px tall on a phone",
     expect(box, `${name} is on screen`).not.toBeNull();
     expect(box!.height, name).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("each page carries its one faint motif, and mock pages carry none", async ({
+  page,
+  student: _signedIn,
+}) => {
+  const motif = page.locator("[data-motif]");
+  const expectMotif = async (url: string, kind: string) => {
+    await page.goto(url);
+    await expect(motif).toHaveCount(1);
+    await expect(motif).toHaveAttribute("data-motif", kind);
+    await expect(motif).toHaveAttribute("aria-hidden", "true");
+    await expect(motif).toHaveCSS("pointer-events", "none");
+  };
+  await expectMotif("/", "balance-sheet");
+  await expectMotif("/papers", "ledger");
+  await expectMotif(`/papers/${PAPER}`, "ledger");
+  const id = await startMock(page);
+  await expect(motif).toHaveCount(0);
+  await submitMock(page, id);
+  await expect(motif).toHaveAttribute("data-motif", "t-account");
+  await expectMotif("/results", "t-account");
 });
