@@ -168,8 +168,8 @@ No drop shadows, no blur, no gradients. Depth comes from rules and white surface
 ### Do
 
 - Use the tokens; never a raw hex in components except surface white.
-- Put each page's single motif behind content: ledger table on paper and mock pages, T-account on results, balance sheet on the papers list (v1 has no dashboard). Static in v1.
-- Keep motifs faint (Inferred: 5 to 8% opacity, ink and pencil lines), `aria-hidden`, `pointer-events: none`, never behind the question text at a level that hurts reading.
+- Put each page's single motif behind content: ledger table on the papers list and paper pages, T-account on results, balance sheet on the home page. None on mock pages. Static in v1.
+- Keep motifs faint: `--motif-opacity` 7% on laptops, 5% below 900px; ink lines and Courier Prime figures, pencil only for audit ticks and the VERIFIED stamp. One `<Motif>` SVG per page (`src/app/motif.tsx`), fixed top right (bottom right on phones), `aria-hidden`, `pointer-events: none`, `z-index: -1`, never on mock pages.
 - Use Courier Prime for every number a student compares: timer, marks, scores, question numbers.
 - Use the double rule under totals.
 - Respect `prefers-reduced-motion` (all motion off).
