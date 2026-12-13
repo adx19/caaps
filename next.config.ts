@@ -9,6 +9,9 @@ if (existsSync(parentEnv)) process.loadEnvFile(parentEnv);
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // next dev would otherwise write an AGENTS.md into the repo.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default config;
