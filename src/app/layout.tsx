@@ -52,6 +52,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <nav aria-label="Main">
             <Link href="/papers">Papers</Link>
             <Link href="/results">Results</Link>
+            {signedIn && <Link href="/ledger">Your ledger</Link>}
             {signedIn ? (
               <form action={signOut}>
                 <button type="submit" className="button button-quiet">

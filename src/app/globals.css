@@ -504,6 +504,99 @@ a.paper-card .paper-name {
   }
 }
 
+/* Your ledger: the student's own totals, trend, activity and weakest chapters. */
+.ledger-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ledger-head h1,
+.ledger-head p {
+  margin: 0;
+}
+
+.ledger-head img {
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+}
+
+.ledger-section {
+  margin-top: var(--space-5);
+}
+
+.ledger-section h3 {
+  font-family: var(--font-heading);
+  font-weight: 400;
+  font-size: 1.125rem;
+  margin-top: var(--space-4);
+}
+
+.trends {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.trend-card {
+  margin: 0;
+  padding: var(--space-3);
+  background: #fff;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius);
+}
+
+.trend {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-block: var(--space-2);
+}
+
+.trend line {
+  stroke: var(--color-rule);
+}
+
+.trend polyline {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 2;
+}
+
+.trend circle {
+  fill: var(--color-green);
+}
+
+.trend-table {
+  font-size: 0.875rem;
+}
+
+.activity {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 0.875rem);
+  grid-auto-columns: 0.875rem;
+  gap: 3px;
+}
+
+.activity li {
+  background: #fff;
+  border: 1px solid var(--color-rule);
+  border-radius: 2px;
+}
+
+.activity li.active {
+  background: var(--color-green);
+  border-color: var(--color-green);
+}
+
+@media (width >= 600px) {
+  .trends {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 /* Mock runner: question left, navigator fixed right on laptops; bottom sheet on phones. */
 .runner {
   display: grid;
