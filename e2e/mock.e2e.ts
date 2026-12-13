@@ -1,15 +1,6 @@
-import type { Page } from "@playwright/test";
 import { CASE_POSITIONS, PAPER } from "./global-setup.ts";
 import { expect, test } from "./fixtures.ts";
-
-const startMock = async (page: Page) => {
-  await page.goto(`/papers/${PAPER}`);
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  await page.waitForURL(/\/attempts\//);
-  return page.url().split("/attempts/")[1]!;
-};
-
-const option = (page: Page, text: string) => page.getByRole("radio", { name: text });
+import { mockRow, option, startMock } from "./helpers.ts";
 
 test("unknown pages answer 404", async ({ request }) => {
   expect((await request.get("/papers/P9")).status()).toBe(404);
@@ -188,7 +179,7 @@ test("two tabs share one attempt and the last answer wins", async ({ page, db, s
   const other = await page.context().newPage();
   // The second tab resumes the same attempt.
   await other.goto(`/papers/${PAPER}`);
-  await other.getByRole("button", { name: "Resume" }).click();
+  await mockRow(other).getByRole("button", { name: "Resume" }).click();
   await other.waitForURL(`/attempts/${id}`);
 
   await option(page, "A Option one").check();
@@ -276,8 +267,8 @@ test("a reload mid-mock keeps answers, marks and the deadline", async ({
   ).toBe(deadline);
 
   await page.goto(`/papers/${PAPER}`);
-  await expect(page.getByText("In progress")).toBeVisible();
-  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(mockRow(page).getByText("In progress")).toBeVisible();
+  await mockRow(page).getByRole("button", { name: "Resume" }).click();
   await page.waitForURL(`/attempts/${id}`);
 });
 

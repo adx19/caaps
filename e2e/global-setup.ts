@@ -4,9 +4,11 @@ import { localStack } from "./local-stack.ts";
 /** Fixed ids so the seed can be re-run. Paper P5 is used only by browser tests on the local stack. */
 export const PAPER = "P5";
 export const MOCK_ID = "e2e00000-0000-4000-8000-000000000100";
+/** Mock 2 has its own 23 questions; only the reporting test uses it, so its pause cannot touch other tests. */
+export const MOCK2_ID = "e2e00000-0000-4000-8000-000000000101";
 const CASE_ID = "e2e00000-0000-4000-8000-000000000200";
 const qid = (n: number) => `e2e00000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-/** Positions 21 to 23 share one case. */
+/** Positions 21 to 23 of mock 1 share one case. */
 export const CASE_POSITIONS = [21, 22, 23];
 
 export default async function globalSetup() {
@@ -43,22 +45,24 @@ export default async function globalSetup() {
       scenario: "Test case scenario.",
     }),
   );
+  // Questions 1-23 form mock 1 and 24-46 form mock 2, the same shape: position p has key (p-1) % 4.
   await ok(
     db.from("questions").upsert(
-      Array.from({ length: 23 }, (_, i) => {
+      Array.from({ length: 46 }, (_, i) => {
         const n = i + 1;
+        const p = ((n - 1) % 23) + 1;
         return {
           id: qid(n),
           local_id: `P5-E2E-Q${n}`,
           paper: PAPER,
-          case_id: CASE_POSITIONS.includes(n) ? CASE_ID : null,
+          case_id: n <= 23 && CASE_POSITIONS.includes(p) ? CASE_ID : null,
           topic_code: `${PAPER}.C01`,
           concept: "test",
           stem: `Test question ${n}?`,
           options: ["Option one", "Option two", "Option three", "Option four"],
-          correct_index: i % 4,
-          explanation: "Test explanation.",
-          marks: n <= 16 ? 1 : 2,
+          correct_index: (p - 1) % 4,
+          explanation: `Test explanation ${n}.`,
+          marks: p <= 16 ? 1 : 2,
           difficulty: "medium",
           kind: "concept",
           applicable_from: "JAN-2027",
@@ -67,21 +71,20 @@ export default async function globalSetup() {
     ),
   );
   await ok(
-    db.from("mocks").upsert({
-      id: MOCK_ID,
-      paper: PAPER,
-      blueprint_id: bp.id,
-      number: 1,
-      title: "P5 Mock 1",
-    }),
+    db.from("mocks").upsert([
+      { id: MOCK_ID, paper: PAPER, blueprint_id: bp.id, number: 1, title: "P5 Mock 1" },
+      { id: MOCK2_ID, paper: PAPER, blueprint_id: bp.id, number: 2, title: "P5 Mock 2" },
+    ]),
   );
   await ok(
     db.from("mock_items").upsert(
-      Array.from({ length: 23 }, (_, i) => ({
-        mock_id: MOCK_ID,
-        position: i + 1,
-        question_id: qid(i + 1),
-      })),
+      [MOCK_ID, MOCK2_ID].flatMap((mock_id, m) =>
+        Array.from({ length: 23 }, (_, i) => ({
+          mock_id,
+          position: i + 1,
+          question_id: qid(m * 23 + i + 1),
+        })),
+      ),
     ),
   );
 }
