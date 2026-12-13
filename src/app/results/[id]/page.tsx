@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { AttemptRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 
@@ -6,8 +7,14 @@ export default async function Result({ params }: { params: Promise<{ id: string 
   const { id } = await params;
   const supabase = await supabaseServer();
   const { data } = await supabase.from("attempts").select("*").eq("id", id).maybeSingle();
-  if (!data) return <h1>Result not found</h1>;
-  const a = AttemptRow.parse(data);
+  if (!data) notFound();
+  let a = AttemptRow.parse(data);
+  // Past the deadline but pg_cron has not run yet (it runs every minute): submit now.
+  if (!a.submitted_at && a.deadline_at && Date.parse(a.deadline_at) <= Date.now()) {
+    await supabase.rpc("submit_attempt", { p_attempt: id });
+    const again = await supabase.from("attempts").select("*").eq("id", id).single();
+    a = AttemptRow.parse(again.data);
+  }
   if (!a.submitted_at || a.score === null)
     return (
       <>
