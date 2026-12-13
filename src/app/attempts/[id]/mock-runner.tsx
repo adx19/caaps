@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { arrange, timerView } from "../../../lib/mock.ts";
 import type {
   AttemptItemRow,
@@ -34,6 +34,12 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
   const [unsaved, setUnsaved] = useState<Set<number>>(new Set());
   const [current, setCurrent] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
+  // False in the server HTML, true once React runs: a choice made before that would look picked but never save.
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   // Server clock: the deadline is the server's, so correct for any difference in the student's clock.
   const offset = useRef(serverNow - Date.now());
   const [now, setNow] = useState(serverNow);
@@ -70,9 +76,15 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
     return false;
   };
 
+  // Each choice gets a number; retries stop once a newer choice for the same question exists.
+  const seq = useRef(0);
+  const latest = useRef(new Map<number, number>());
   const choose = async (position: number, option: number) => {
+    const mine = ++seq.current;
+    latest.current.set(position, mine);
     setChosen((m) => new Map(m).set(position, option));
     for (let tries = 0; tries < 3; tries++) {
+      if (latest.current.get(position) !== mine) return;
       const { error } = await supabase.rpc("save_answer", {
         p_attempt: attemptId,
         p_position: position,
@@ -131,7 +143,7 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
           Question {item.position} of {order.length} · {q.marks} mark{q.marks === 2 ? "s" : ""}
           {q.status !== "approved" && <span className="badge">Unreviewed</span>}
         </p>
-        <fieldset>
+        <fieldset disabled={!hydrated}>
           <legend id="q-stem">{q.stem}</legend>
           {q.options.map((o, i) => (
             <label key={i} className="option">
