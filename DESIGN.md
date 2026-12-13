@@ -76,6 +76,10 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 ### Cards & Containers
 
 - No cards for lists. Lists are ledger rows: full-width rows split by `1px solid` rule lines (`.mock-list`).
+- One exception, the home page paper cards (`.paper-card`): white surface, `1px solid` rule border, radius `4px`, no shadow, no lift. Code in Courier Prime, name in Young Serif 1.25rem (green and underlined when it links), status ("3 mocks ready" or "Being prepared") under a `3px double` rule. Hover: border turns ink. A paper not loaded yet is not a link.
+- Sample question (`.sample`, home hero only): white sheet ruled every `2rem` with the rule colour at 60%, `3px double` rule left margin, padding `1.5rem` (`1rem` on phones). "Sample" tag, Q-number and marks in Courier Prime, case text with a `3px` rule left border, four static option rows (the key: green border, green 8% fill, "Key" tag and a green tick), then "CAAPS score 21 / 30" with the figures in green Courier Prime 1.5rem over a `3px double` ink rule. Not interactive.
+- Audit trail (`.audit-trail`): ledger rows with a green tick (20px, stroke 2.5) beside a Young Serif 1.125rem label and the text; the open last row has a `2px` brass square instead of a tick. No numbers.
+- Feature row (`.features`): 4 columns on laptops, 2 from 600px, 1 on phones; each item under a `3px double` rule.
 - Case box (`.case`): white surface, `3px solid` rule left border (margin line), padding `1rem`. Shown above each question of the case.
 - Dialog (`<dialog>`): paper or white surface, `1px solid` rule border, radius `4px`, backdrop `rgb(28 43 69 / 0.4)`, `overscroll-behavior: contain`.
 
@@ -120,6 +124,7 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 ### Page Composition
 
 - Every page: header, one `main` column, footer.
+- Home: column widens to `72rem`. Hero: heading (Young Serif, `clamp(2.25rem, 1.5rem + 3vw, 3.25rem)`), copy and "Choose a paper" left, sample question right (`minmax(0, 1fr) minmax(0, 26rem)`) on laptops, below on phones; then Papers (3 cards), How the questions are made (audit trail), What you get (feature row), Who runs CAAPS. Sections `2.5rem` apart.
 - Papers list: h1, then a ledger-row list of the three Group I papers.
 - Paper page: h1 paper name, one line of rules ("Each mock: 23 questions, 30 marks, 54 minutes. No negative marking."), "Start a random mock" button, then ledger rows of named mocks (name, status, Start/Resume).
 - Mock runner: sticky bar (timer, saved state, navigator toggle on phones, Submit) over the question column; navigator to the right on laptops.
@@ -168,8 +173,8 @@ No drop shadows, no blur, no gradients. Depth comes from rules and white surface
 ### Do
 
 - Use the tokens; never a raw hex in components except surface white.
-- Put each page's single motif behind content: ledger table on the papers list and paper pages, T-account on results, balance sheet on the home page. None on mock pages. Static in v1.
-- Keep motifs faint: `--motif-opacity` 7% on laptops, 5% below 900px; ink lines and Courier Prime figures, pencil only for audit ticks and the VERIFIED stamp. One `<Motif>` SVG per page (`src/app/motif.tsx`), fixed top right (bottom right on phones), `aria-hidden`, `pointer-events: none`, `z-index: -1`, never on mock pages.
+- Put each page's single motif behind content: ledger table on the papers list and paper pages, T-account on results, balance sheet on the home page. None on mock pages. Static, except on the home page: there the balance sheet, its ticks and the VERIFIED stamp drift by `6px, -10px` in 26, 30 and 34 s loops (`.float`, transform only), off with `prefers-reduced-motion`. Nothing moves on any other page, and nothing at all on mock pages.
+- Keep motifs faint: `--motif-opacity` 7% on laptops, 5% below 900px; ink lines and Courier Prime figures, pencil only for audit ticks and the VERIFIED stamp. One `<Motif>` SVG per page (`src/app/motif.tsx`), fixed top right (bottom right on phones); on the home page it scrolls with the hero, behind the heading, `aria-hidden`, `pointer-events: none`, `z-index: -1`, never on mock pages.
 - Use Courier Prime for every number a student compares: timer, marks, scores, question numbers.
 - Use the double rule under totals.
 - Respect `prefers-reduced-motion` (all motion off).
