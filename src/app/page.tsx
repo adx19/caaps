@@ -1,15 +1,6 @@
 import Link from "next/link";
-import * as z from "zod";
-import { supabaseServer } from "../lib/supabase/server.ts";
 import { Motif } from "./motif.tsx";
-
-const PAPERS = [
-  { code: "P1", name: "Advanced Accounting" },
-  { code: "P2", name: "Corporate and Other Laws" },
-  { code: "P3", name: "Taxation" },
-] as const;
-
-const Counts = z.array(z.object({ paper: z.string(), ready: z.number().int() }));
+import { PaperCards } from "./paper-cards.tsx";
 
 const Tick = () => (
   <svg className="tick" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -17,19 +8,7 @@ const Tick = () => (
   </svg>
 );
 
-/** Live mocks per paper (absent for a paper not loaded yet). Counts are public; a failed read shows "Being prepared". */
-async function mockCounts() {
-  const supabase = await supabaseServer();
-  const { data, error } = await supabase.from("paper_mock_counts").select("paper, ready");
-  if (error) {
-    console.error(`paper_mock_counts: ${error.message}`);
-    return new Map<string, number>();
-  }
-  return new Map(Counts.parse(data ?? []).map((c) => [c.paper, c.ready]));
-}
-
-export default async function Home() {
-  const counts = await mockCounts();
+export default function Home() {
   return (
     <div className="home">
       <Motif kind="balance-sheet" float />
@@ -83,37 +62,7 @@ export default async function Home() {
 
       <section aria-labelledby="papers-title">
         <h2 id="papers-title">Papers</h2>
-        <ul className="paper-cards" aria-label="Papers">
-          {PAPERS.map((p) => {
-            const ready = counts.get(p.code);
-            const body = (
-              <>
-                <span className="figures">{p.code}</span>
-                <span className="paper-name">{p.name}</span>
-                <span className="paper-ready">
-                  {ready ? (
-                    <>
-                      <span className="figures">{ready}</span> mock{ready === 1 ? "" : "s"} ready
-                    </>
-                  ) : (
-                    "Being prepared"
-                  )}
-                </span>
-              </>
-            );
-            return (
-              <li key={p.code}>
-                {ready === undefined ? (
-                  <div className="paper-card">{body}</div>
-                ) : (
-                  <Link href={`/papers/${p.code}`} className="paper-card">
-                    {body}
-                  </Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <PaperCards />
       </section>
 
       <section aria-labelledby="made-title">
