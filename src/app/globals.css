@@ -258,6 +258,84 @@ legend {
   border: 2px solid var(--color-ink);
 }
 
+/* Results: ledger table, review of each answer, report form. */
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ledger th,
+.ledger td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+}
+
+.ledger td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-list {
+  padding: 0;
+  list-style: none;
+}
+
+.review {
+  padding-block: var(--space-4);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.review-options {
+  padding-left: 0;
+  list-style: none;
+}
+
+.tag {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.tag-key {
+  border-color: var(--color-green);
+  color: var(--color-green);
+}
+
+.outcome {
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--color-rule);
+}
+
+.outcome-correct {
+  border-left-color: var(--color-green);
+}
+
+.outcome-wrong {
+  border-left-color: var(--color-coral);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+}
+
+textarea {
+  font: inherit;
+  padding: var(--space-2);
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius);
+}
+
+summary {
+  cursor: pointer;
+  color: var(--color-green);
+}
+
 dialog {
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);

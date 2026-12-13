@@ -33,3 +33,29 @@ export const StudentQuestionRow = z.object({
 export type StudentQuestionRow = z.infer<typeof StudentQuestionRow>;
 export const StudentCaseRow = z.object({ id: z.guid(), scenario: z.string() });
 export type StudentCaseRow = z.infer<typeof StudentCaseRow>;
+
+/** Results page: the student's own submitted attempt. */
+export const ReviewItemRow = AttemptItemRow.omit({ marked_for_review: true }).extend({
+  correct: z.boolean().nullable(),
+  marks: z.number().int().nullable(),
+});
+export const ReviewQuestionRow = StudentQuestionRow.extend({ topic_code: z.string() });
+export const ReviewKeyRow = z.object({
+  position: z.number().int(),
+  correct_index: z.number().int().min(0).max(3),
+  explanation: z.string(),
+});
+export const TopicTitleRow = z.object({ code: z.string(), title: z.string() });
+
+/** "Report this question" form, checked in the server action. */
+export const REPORT_REASONS = {
+  wrong_key: "Wrong key",
+  unclear: "Unclear",
+  outdated_law: "Outdated law",
+  typo: "Typo",
+  other: "Other",
+} as const;
+export const ReportForm = z.object({
+  reason: z.enum(Object.keys(REPORT_REASONS) as [keyof typeof REPORT_REASONS]),
+  note: z.string().trim().max(500).optional(),
+});

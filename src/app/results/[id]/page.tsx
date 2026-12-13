@@ -1,7 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AttemptRow } from "../../../lib/schema/app.ts";
+import * as z from "zod";
+import { arrange } from "../../../lib/mock.ts";
+import { topicAccuracy } from "../../../lib/results.ts";
+import {
+  AttemptRow,
+  REPORT_REASONS,
+  ReviewItemRow,
+  ReviewKeyRow,
+  ReviewQuestionRow,
+  StudentCaseRow,
+  TopicTitleRow,
+} from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
+import { reportQuestion } from "./actions.ts";
+
+const LETTERS = ["A", "B", "C", "D"] as const;
 
 export default async function Result({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,7 +38,49 @@ export default async function Result({ params }: { params: Promise<{ id: string 
         </p>
       </>
     );
+
+  const [{ data: i }, { data: q }, { data: c }, { data: k }, { data: t }, { data: r }] =
+    await Promise.all([
+      supabase
+        .from("attempt_items")
+        .select("position, question_id, chosen, correct, marks")
+        .eq("attempt_id", id)
+        .order("position"),
+      supabase
+        .from("student_questions")
+        .select("id, case_id, topic_code, stem, options, marks, status"),
+      supabase.from("student_cases").select("id, scenario"),
+      supabase
+        .from("student_review")
+        .select("position, correct_index, explanation")
+        .eq("attempt_id", id),
+      supabase.from("topics").select("code, title").eq("paper", a.paper),
+      supabase.from("question_reports").select("question_id"),
+    ]);
+  const items = z.array(ReviewItemRow).parse(i ?? []);
+  const questions = z.array(ReviewQuestionRow).parse(q ?? []);
+  const qById = new Map(questions.map((x) => [x.id, x]));
+  const caseById = new Map(
+    z
+      .array(StudentCaseRow)
+      .parse(c ?? [])
+      .map((x) => [x.id, x.scenario]),
+  );
+  const keys = new Map(
+    z
+      .array(ReviewKeyRow)
+      .parse(k ?? [])
+      .map((x) => [x.position, x]),
+  );
+  const topics = topicAccuracy(items, questions, z.array(TopicTitleRow).parse(t ?? []));
+  const reported = new Set(
+    z
+      .array(z.object({ question_id: z.guid() }))
+      .parse(r ?? [])
+      .map((x) => x.question_id),
+  );
   const minutes = Math.round((Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60_000);
+
   return (
     <>
       <h1>CAAPS score</h1>
@@ -35,6 +91,107 @@ export default async function Result({ params }: { params: Promise<{ id: string 
         Time used: {Math.min(minutes, 54)} min
         {a.submit_reason === "deadline" ? " (submitted at the time limit)" : ""}
       </p>
+
+      <h2>Topic accuracy</h2>
+      <table className="ledger">
+        <thead>
+          <tr>
+            <th scope="col">Chapter</th>
+            <th scope="col">Correct</th>
+            <th scope="col">Answered</th>
+            <th scope="col">Accuracy</th>
+          </tr>
+        </thead>
+        <tbody>
+          {topics.map((row) => (
+            <tr key={row.chapter}>
+              <th scope="row">{row.title}</th>
+              <td className="figures">{row.correct}</td>
+              <td className="figures">{row.answered}</td>
+              <td className="figures">
+                {row.answered ? `${Math.round((row.correct / row.answered) * 100)}%` : "-"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Your answers</h2>
+      <ol className="review-list">
+        {arrange(items, questions).map((it) => {
+          const question = qById.get(it.question_id);
+          const key = keys.get(it.position);
+          if (!question || !key) return null;
+          const outcome =
+            it.chosen === null
+              ? "Not answered"
+              : it.chosen === key.correct_index
+                ? "Correct"
+                : "Wrong";
+          return (
+            <li key={it.position}>
+              <article className="review">
+                {it.showCase && (
+                  <section className="case" aria-label="Case scenario">
+                    {caseById
+                      .get(it.showCase)
+                      ?.split("\n")
+                      .map((line, n) => (
+                        <p key={n}>{line}</p>
+                      ))}
+                  </section>
+                )}
+                <p className="q-meta figures">
+                  Question {it.position} · {question.marks} mark{question.marks === 2 ? "s" : ""}
+                  {question.status !== "approved" && <span className="badge">Unreviewed</span>}
+                </p>
+                <p>{question.stem}</p>
+                <ul className="review-options">
+                  {question.options.map((o, n) => (
+                    <li key={n}>
+                      <span className="figures">{LETTERS[n]}</span> {o}
+                      {n === it.chosen && <strong className="tag">Your answer</strong>}
+                      {n === key.correct_index && <strong className="tag tag-key">Key</strong>}
+                    </li>
+                  ))}
+                </ul>
+                <p
+                  className={`outcome outcome-${outcome === "Not answered" ? "none" : outcome.toLowerCase()}`}
+                >
+                  {outcome}
+                  {question.status === "retired" && " (withdrawn: full marks to everyone)"}
+                </p>
+                <p>{key.explanation}</p>
+                {reported.has(question.id) ? (
+                  <p>You reported this question.</p>
+                ) : (
+                  <details>
+                    <summary>Report this question</summary>
+                    <form action={reportQuestion.bind(null, id, it.position)}>
+                      <fieldset>
+                        <legend>Reason</legend>
+                        {Object.entries(REPORT_REASONS).map(([value, label]) => (
+                          <label key={value} className="option">
+                            <input type="radio" name="reason" value={value} required /> {label}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <label className="field">
+                        Note (optional)
+                        <textarea name="note" maxLength={500} rows={3} />
+                      </label>
+                      <button type="submit" className="button">
+                        Send report
+                      </button>
+                    </form>
+                  </details>
+                )}
+              </article>
+            </li>
+          );
+        })}
+      </ol>
+
       <p>
         <Link href={`/papers/${a.paper}`}>Back to {a.paper} mocks</Link>
       </p>
