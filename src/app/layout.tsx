@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Courier_Prime, Literata, Young_Serif } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -22,6 +22,8 @@ export const metadata: Metadata = {
   title: "CAAPS",
   description: "Free mock and practice MCQ tests for ICAI CA Intermediate students.",
 };
+
+export const viewport: Viewport = { themeColor: "#f6f8f5" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const supabase = await supabaseServer();
