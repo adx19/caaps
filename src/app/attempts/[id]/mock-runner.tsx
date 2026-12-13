@@ -32,6 +32,8 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
     () => new Map(items.map((i) => [i.position, i.marked_for_review])),
   );
   const [unsaved, setUnsaved] = useState<Set<number>>(new Set());
+  const [saving, setSaving] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [current, setCurrent] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
   // False in the server HTML, true once React runs: a choice made before that would look picked but never save.
@@ -45,10 +47,26 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
   const [now, setNow] = useState(serverNow);
   const submitted = useRef(false);
   const confirmRef = useRef<HTMLDialogElement>(null);
+  const stemRef = useRef<HTMLLegendElement>(null);
+
+  // Moving to another question puts focus on its text, so keyboard and screen reader users keep their place.
+  const go = (i: number) => {
+    setCurrent(i);
+    requestAnimationFrame(() => stemRef.current?.focus());
+  };
+
+  // Leaving while an answer is still being saved asks first.
+  useEffect(() => {
+    if (!saving) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [saving]);
 
   const finish = async () => {
     if (submitted.current) return;
     submitted.current = true;
+    setSubmitting(true);
     await supabase.rpc("submit_attempt", { p_attempt: attemptId });
     router.replace(`/results/${attemptId}`);
   };
@@ -83,15 +101,20 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
     const mine = ++seq.current;
     latest.current.set(position, mine);
     setChosen((m) => new Map(m).set(position, option));
-    for (let tries = 0; tries < 3; tries++) {
-      if (latest.current.get(position) !== mine) return;
-      const { error } = await supabase.rpc("save_answer", {
-        p_attempt: attemptId,
-        p_position: position,
-        p_chosen: option,
-      });
-      if (await closedOrRetry(position, error)) return;
-      await new Promise((r) => setTimeout(r, 2000));
+    setSaving((n) => n + 1);
+    try {
+      for (let tries = 0; tries < 3; tries++) {
+        if (latest.current.get(position) !== mine) return;
+        const { error } = await supabase.rpc("save_answer", {
+          p_attempt: attemptId,
+          p_position: position,
+          p_chosen: option,
+        });
+        if (await closedOrRetry(position, error)) return;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    } finally {
+      setSaving((n) => n - 1);
     }
   };
 
@@ -114,16 +137,23 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
 
   return (
     <div className="runner">
-      <div className="runner-bar">
+      <div className="runner-bar" data-testid="runner-bar">
         <span className={timer.brass ? "timer timer-brass" : "timer"} role="timer" aria-live="off">
           {timer.text}
         </span>
         <span className="figures">
           {answered}/{order.length} answered
         </span>
+        {saving > 0 && <span className="saving">Saving…</span>}
+        {/* Said once, politely, when the timer turns brass; the timer itself never flashes. */}
+        <span className="visually-hidden" aria-live="polite">
+          {timer.brass && !timer.over ? "5 minutes left." : ""}
+        </span>
         <button
           type="button"
           className="button button-quiet nav-toggle"
+          aria-expanded={navOpen}
+          aria-controls="question-navigator"
           onClick={() => setNavOpen((o) => !o)}
         >
           Questions
@@ -144,7 +174,9 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
           {q.status !== "approved" && <span className="badge">Unreviewed</span>}
         </p>
         <fieldset disabled={!hydrated}>
-          <legend id="q-stem">{q.stem}</legend>
+          <legend id="q-stem" ref={stemRef} tabIndex={-1}>
+            {q.stem}
+          </legend>
           {q.options.map((o, i) => (
             <label key={i} className="option">
               <input
@@ -167,7 +199,7 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
             type="button"
             className="button button-quiet"
             disabled={current === 0}
-            onClick={() => setCurrent(current - 1)}
+            onClick={() => go(current - 1)}
           >
             Previous
           </button>
@@ -179,7 +211,7 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
             {marked.get(item.position) ? "Unmark review" : "Mark for review"}
           </button>
           {current < order.length - 1 ? (
-            <button type="button" className="button" onClick={() => setCurrent(current + 1)}>
+            <button type="button" className="button" onClick={() => go(current + 1)}>
               Next
             </button>
           ) : (
@@ -194,20 +226,29 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
         </div>
       </article>
 
-      <nav className={navOpen ? "navigator open" : "navigator"} aria-label="Question navigator">
+      <nav
+        id="question-navigator"
+        className={navOpen ? "navigator open" : "navigator"}
+        aria-label="Question navigator"
+      >
         <ol>
           {order.map((it, i) => (
             <li key={it.position}>
               <button
                 type="button"
                 aria-current={i === current ? "step" : undefined}
+                aria-label={[
+                  `Question ${it.position}`,
+                  chosen.get(it.position) !== null ? "answered" : "not answered",
+                  ...(marked.get(it.position) ? ["marked for review"] : []),
+                ].join(", ")}
                 className={[
                   chosen.get(it.position) !== null ? "answered" : "",
                   marked.get(it.position) ? "marked" : "",
                 ].join(" ")}
                 onClick={() => {
-                  setCurrent(i);
                   setNavOpen(false);
+                  go(i);
                 }}
               >
                 {it.position}
@@ -215,6 +256,20 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
             </li>
           ))}
         </ol>
+        <ul className="nav-legend" aria-hidden="true">
+          <li>
+            <span className="swatch answered" /> Answered
+          </li>
+          <li>
+            <span className="swatch" /> Not answered
+          </li>
+          <li>
+            <span className="swatch marked" /> Marked for review
+          </li>
+          <li>
+            <span className="swatch current" /> Current
+          </li>
+        </ul>
         <button type="button" className="button" onClick={() => confirmRef.current?.showModal()}>
           Submit mock
         </button>
@@ -230,8 +285,13 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
           <button type="submit" className="button button-quiet">
             Keep working
           </button>
-          <button type="button" className="button" onClick={() => void finish()}>
-            Submit
+          <button
+            type="button"
+            className="button"
+            disabled={submitting}
+            onClick={() => void finish()}
+          >
+            {submitting ? "Submitting…" : "Submit"}
           </button>
         </form>
       </dialog>

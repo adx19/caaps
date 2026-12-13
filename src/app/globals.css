@@ -1,4 +1,4 @@
-/* Design tokens: "Audit report ledger" (plan/caaps-scope.md). Block 6 does the full design pass. */
+/* Design tokens: "Audit report ledger" (DESIGN.md). */
 :root {
   --color-paper: #f6f8f5;
   --color-rule: #d6e3dc;
@@ -20,6 +20,10 @@
   --space-5: 2.5rem;
   --measure: 70ch;
   --radius: 4px;
+  --tap: 2.75rem;
+  --color-option-border: color-mix(in oklab, var(--color-ink), transparent 60%);
+  --color-green-hover: color-mix(in oklab, var(--color-green), black 15%);
+  --color-green-tint: color-mix(in oklab, var(--color-green), transparent 92%);
 }
 
 *,
@@ -58,11 +62,41 @@ label {
 
 a {
   color: var(--color-green);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
 }
 
 :focus-visible {
   outline: 2px solid var(--color-green);
   outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.visually-hidden,
+.skip-link:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link:focus {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 10;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-paper);
+  border: 1px solid var(--color-green);
+  border-radius: var(--radius);
 }
 
 .site-header,
@@ -74,6 +108,7 @@ main {
 
 .site-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -109,14 +144,37 @@ main {
   cursor: pointer;
 }
 
+.button:hover:not(:disabled) {
+  background: var(--color-green-hover);
+  border-color: var(--color-green-hover);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .button-quiet {
   background: transparent;
   color: var(--color-green);
 }
 
+.button-quiet:hover:not(:disabled) {
+  background: var(--color-green-tint);
+  border-color: var(--color-green);
+}
+
 .site-footer {
   padding-block: var(--space-4);
   border-top: 3px double var(--color-rule);
+}
+
+/* Smaller text inside, so 70ch on the footer itself stays the header's width. */
+.site-footer p {
   font-size: 0.875rem;
 }
 
@@ -173,6 +231,10 @@ main {
   color: var(--color-brass);
 }
 
+.saving {
+  font-size: 0.875rem;
+}
+
 .case {
   padding: var(--space-3);
   border-left: 3px solid var(--color-rule);
@@ -201,6 +263,14 @@ fieldset {
 
 legend {
   margin-bottom: var(--space-3);
+  font-size: 1.0625rem;
+  max-width: var(--measure);
+}
+
+/* Clear of the sticky runner bar when focus or scrolling lands here. */
+legend,
+.option {
+  scroll-margin-top: 4.5rem;
 }
 
 .option {
@@ -208,14 +278,36 @@ legend {
   gap: var(--space-2);
   align-items: baseline;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-rule);
+  border: 1px solid var(--color-option-border);
   border-radius: var(--radius);
   margin-bottom: var(--space-2);
   cursor: pointer;
 }
 
+.option:hover {
+  background: #fff;
+}
+
 .option:has(input:checked) {
   border-color: var(--color-green);
+  background: var(--color-green-tint);
+}
+
+.option:has(:focus-visible) {
+  outline: 2px solid var(--color-green);
+  outline-offset: 2px;
+}
+
+.option input:focus-visible {
+  outline: none;
+}
+
+fieldset:disabled .option {
+  cursor: default;
+}
+
+fieldset:disabled .option:hover {
+  background: none;
 }
 
 .q-actions {
@@ -254,7 +346,54 @@ legend {
   outline-offset: -2px;
 }
 
+.navigator ol button:hover {
+  border-color: var(--color-ink);
+}
+
+.navigator ol button.answered:hover {
+  background: var(--color-green-hover);
+}
+
 .navigator ol button[aria-current="step"] {
+  border: 2px solid var(--color-ink);
+}
+
+/* Legend: each state in words, so colour is never the only signal. */
+.nav-legend {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: start;
+  gap: var(--space-1) var(--space-3);
+  font-size: 0.875rem;
+}
+
+.nav-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  width: 1rem;
+  height: 1rem;
+  background: #fff;
+  border: 1px solid var(--color-rule);
+  border-radius: 2px;
+}
+
+.swatch.answered {
+  background: var(--color-green);
+  border-color: var(--color-green);
+}
+
+.swatch.marked {
+  outline: 2px solid var(--color-brass);
+  outline-offset: -2px;
+}
+
+.swatch.current {
   border: 2px solid var(--color-ink);
 }
 
@@ -340,10 +479,15 @@ dialog {
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);
   color: var(--color-ink);
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(28 43 69 / 0.4);
 }
 
 @media (width >= 900px) {
-  main:has(.runner) {
+  body:has(.runner) :is(.site-header, main, .site-footer) {
     width: min(100% - 2 * var(--space-3), 72rem);
   }
 
@@ -367,6 +511,28 @@ dialog {
 }
 
 @media (width < 900px) {
+  /* Tap targets of at least 44px outside running text. */
+  .button,
+  summary {
+    min-height: var(--tap);
+  }
+
+  .brand,
+  .site-header nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+
+  .navigator ol {
+    grid-template-columns: repeat(6, var(--tap));
+  }
+
+  .navigator ol button {
+    width: var(--tap);
+    height: var(--tap);
+  }
+
   .navigator {
     position: fixed;
     inset: auto 0 0;
@@ -386,4 +552,10 @@ dialog {
   .nav-toggle {
     margin-left: auto;
   }
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
