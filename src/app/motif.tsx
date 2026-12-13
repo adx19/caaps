@@ -114,7 +114,9 @@ function TAccount() {
   );
 }
 
-function BalanceSheet() {
+/** On the home page the sheet, its ticks and the stamp drift apart slowly (26, 30 and 34 s loops). */
+function BalanceSheet({ float }: { float: boolean }) {
+  const drift = (time: string) => (float ? `float ${time}` : undefined);
   const lines: [string, string, string, string][] = [
     ["Share Capital", "10,00,000", "Fixed Assets", "8,40,000"],
     ["Reserves", "2,50,000", "Investments", "1,60,000"],
@@ -124,43 +126,54 @@ function BalanceSheet() {
   ];
   return (
     <>
-      <text x="200" y="30" textAnchor="middle">
-        Balance Sheet as at 31 March
-      </text>
-      <rect x="0" y="48" width="400" height="400" fill="none" />
-      <line x1="200" x2="200" y1="48" y2="448" />
-      <line x1="0" x2="400" y1="84" y2="84" />
-      <text x="8" y="72">
-        Liabilities
-      </text>
-      <text x="208" y="72">
-        Assets
-      </text>
-      {lines.map(([l, la, a, aa], i) => (
-        <g key={a}>
-          <text x="8" y={116 + i * 44}>
-            {l}
-          </text>
-          <text x="192" y={136 + i * 44} textAnchor="end">
-            {la}
-          </text>
-          <text x="208" y={116 + i * 44}>
-            {a}
-          </text>
-          <text x="392" y={136 + i * 44} textAnchor="end">
-            {aa}
-          </text>
-        </g>
-      ))}
-      <text x="192" y="420" textAnchor="end">
-        16,70,000
-      </text>
-      <text x="392" y="420" textAnchor="end">
-        16,70,000
-      </text>
-      <Total x1={110} x2={196} y={428} />
-      <Total x1={310} x2={396} y={428} />
-      <g stroke={PENCIL} fill={PENCIL}>
+      <g className={drift("float-30")}>
+        <text x="200" y="30" textAnchor="middle">
+          Balance Sheet as at 31 March
+        </text>
+        <rect x="0" y="48" width="400" height="400" fill="none" />
+        <line x1="200" x2="200" y1="48" y2="448" />
+        <line x1="0" x2="400" y1="84" y2="84" />
+        <text x="8" y="72">
+          Liabilities
+        </text>
+        <text x="208" y="72">
+          Assets
+        </text>
+        {lines.map(([l, la, a, aa], i) => (
+          <g key={a}>
+            <text x="8" y={116 + i * 44}>
+              {l}
+            </text>
+            <text x="192" y={136 + i * 44} textAnchor="end">
+              {la}
+            </text>
+            <text x="208" y={116 + i * 44}>
+              {a}
+            </text>
+            <text x="392" y={136 + i * 44} textAnchor="end">
+              {aa}
+            </text>
+          </g>
+        ))}
+        <text x="192" y="420" textAnchor="end">
+          16,70,000
+        </text>
+        <text x="392" y="420" textAnchor="end">
+          16,70,000
+        </text>
+        <Total x1={110} x2={196} y={428} />
+        <Total x1={310} x2={396} y={428} />
+      </g>
+      <g className={drift("float-34")}>
+        <Tick x={96} y={136} />
+        <Tick x={96} y={180} />
+        <Tick x={296} y={136} />
+        <Tick x={296} y={224} />
+        <Tick x={296} y={268} />
+        <Tick x={96} y={420} />
+        <Tick x={296} y={420} />
+      </g>
+      <g className={drift("float-26")} stroke={PENCIL} fill={PENCIL}>
         <rect x="236" y="470" width="132" height="36" fill="none" strokeWidth="2" />
         <text x="302" y="494" textAnchor="middle" stroke="none">
           VERIFIED
@@ -170,7 +183,7 @@ function BalanceSheet() {
   );
 }
 
-export function Motif({ kind }: { kind: MotifKind }) {
+export function Motif({ kind, float = false }: { kind: MotifKind; float?: boolean }) {
   return (
     <svg
       className="motif"
@@ -182,7 +195,13 @@ export function Motif({ kind }: { kind: MotifKind }) {
       fill={INK}
       strokeWidth="1"
     >
-      {kind === "ledger" ? <Ledger /> : kind === "t-account" ? <TAccount /> : <BalanceSheet />}
+      {kind === "ledger" ? (
+        <Ledger />
+      ) : kind === "t-account" ? (
+        <TAccount />
+      ) : (
+        <BalanceSheet float={float} />
+      )}
     </svg>
   );
 }

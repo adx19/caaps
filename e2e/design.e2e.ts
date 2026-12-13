@@ -8,12 +8,42 @@ test("the home page says what CAAPS is and how its questions are made", async ({
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(main).toContainText("23 questions, 30 marks, 54 minutes");
+
+  const sample = main.getByRole("complementary", { name: "Sample question" });
+  await expect(sample).toContainText("Sample");
+  await expect(sample).toContainText("CAAPS score");
+  await expect(sample).toContainText("21 / 30");
+
+  const papers = main.getByRole("list", { name: "Papers" }).getByRole("listitem");
+  await expect(papers).toHaveCount(3);
+  await expect(papers.nth(0)).toContainText("Advanced Accounting");
+  await expect(papers.nth(1)).toContainText("Corporate and Other Laws");
+  await expect(papers.nth(2)).toContainText("Taxation");
+  // The local stack has no P1-P3 mocks.
+  await expect(papers.nth(0)).toContainText("Being prepared");
+
+  const trail = main.getByRole("list", { name: "Audit trail" }).getByRole("listitem");
+  await expect(trail).toHaveCount(5);
+  await expect(main).toContainText("A second AI pass answers it without seeing the key");
   await expect(main).toContainText("Unreviewed");
   await expect(main).toContainText("Report this question");
+  await expect(main.getByRole("heading", { name: "What you get" })).toBeVisible();
   await expect(main).toContainText("not affiliated with ICAI");
+
   await main.getByRole("link", { name: "Choose a paper" }).click();
   await page.waitForURL("/papers");
   await expect(page).toHaveTitle("Papers | CAAPS");
+});
+
+test("only the home page motif floats, and it rests under reduced motion", async ({ page }) => {
+  await page.goto("/");
+  const floating = page.locator("[data-motif] .float");
+  await expect(floating.first()).not.toHaveCSS("animation-name", "none");
+  await page.goto("/papers");
+  await expect(page.locator("[data-motif] .float")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(floating.first()).toHaveCSS("animation-name", "none");
 });
 
 test("the first Tab reaches a skip link that moves focus to the main content", async ({ page }) => {
