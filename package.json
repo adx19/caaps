@@ -21,7 +21,9 @@
     "quota": "vpx pipeline/cli.ts quota",
     "db:test": "supabase test db",
     "e2e": "playwright test",
-    "load": "vpx pipeline/cli.ts load"
+    "load": "vpx pipeline/cli.ts load",
+    "reports": "vpx pipeline/cli.ts reports",
+    "review": "vpx pipeline/cli.ts review"
   },
   "dependencies": {
     "@google/genai": "3.9.0",

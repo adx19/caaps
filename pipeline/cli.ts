@@ -5,6 +5,7 @@ import { makeContext, quota } from "./commands/context.ts";
 import { gen } from "./commands/gen.ts";
 import { load } from "./commands/load.ts";
 import { mocks } from "./commands/mocks.ts";
+import { reports, review } from "./commands/review.ts";
 import { blueprint, concepts, tag, taxonomy } from "./commands/read.ts";
 import { QuotaStop } from "./gemini.ts";
 
@@ -19,7 +20,9 @@ const USAGE = `Usage (pnpm <command> ...):
 retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
   mocks     --paper P1|P2|P3 --count <named mocks>
 load      --paper P1|P2|P3
-  quota     (today's Gemini requests per model and what is left)`;
+  quota     (today's Gemini requests per model and what is left)
+  reports   (open student reports and the mocks they pause)
+  review    --id P2-B001-Q003 --approve|--retire`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -31,6 +34,9 @@ const { positionals, values } = parseArgs({
     count: { type: "string" },
     cases: { type: "string", default: "1" },
     force: { type: "boolean", default: false },
+    id: { type: "string" },
+    approve: { type: "boolean", default: false },
+    retire: { type: "boolean", default: false },
   },
 });
 
@@ -94,6 +100,14 @@ try {
       break;
     case "load":
       await load(ctx, paper());
+      break;
+    case "reports":
+      await reports(ctx);
+      break;
+    case "review":
+      if (values.approve === values.retire)
+        throw new Error(`give one of --approve or --retire\n${USAGE}`);
+      await review(ctx, need(values.id, "id"), values.approve ? "approved" : "retired");
       break;
     default:
       console.log(USAGE);
