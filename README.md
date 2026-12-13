@@ -22,6 +22,8 @@ cp .env.example .env    # then fill in GEMINI_API_KEY (or keep .env in the folde
 pnpm verify             # format, lint, type check and tests
 pnpm exec supabase start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta
 pnpm db:test            # database tests (RLS, scoring, auto-submit) on the local stack
+PLAYWRIGHT_BROWSERS_PATH=0 pnpm exec playwright install chromium   # once: browser kept inside node_modules
+PLAYWRIGHT_BROWSERS_PATH=0 pnpm e2e   # browser tests of the mock flow on the local stack
 pnpm dev                # the app on http://localhost:3000
 ```
 
@@ -78,7 +80,8 @@ Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 
 - `pipeline/gemini.ts`: the only code that calls Gemini. Tests replay recorded replies from `pipeline/fixtures/` and never call the API.
 - `src/app/`: the Next.js app. `src/proxy.ts` refreshes the sign-in session; `src/lib/supabase/` makes the Supabase client.
 - `supabase/migrations/`: tables, row level security on every table, the student views without answer keys, the scoring functions (`start_attempt`, `save_answer`, `submit_attempt`) and the pg_cron job that submits attempts past their deadline every minute. `supabase/tests/`: database tests (pgTAP).
-- `.github/workflows/ci.yml`: on every push and pull request, `vp check`, `vp test`, the database tests on a local Supabase stack, and a build.
+- `e2e/`: browser tests (Playwright) of the mock flow: start to score, double submit, answers after the deadline, the timer at zero, two tabs, reload mid-mock and a lost save. They seed a test paper P5 and sign in fresh test users with email and password on the local Supabase stack only; `e2e/local-stack.ts` refuses any other project, and the app itself has no test login.
+- `.github/workflows/ci.yml`: on every push and pull request, `vp check`, `vp test`, the database tests on a local Supabase stack, a build, and the browser tests.
 
 ## Maintenance
 
@@ -88,6 +91,7 @@ Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 
 pnpm verify        # vp check (format, lint, types) + vp test
 pnpm audit         # must report no known vulnerabilities
 pnpm db:test       # database tests, local Supabase stack running
+PLAYWRIGHT_BROWSERS_PATH=0 pnpm e2e   # browser tests, local Supabase stack running
 ```
 
 ### Updating dependencies

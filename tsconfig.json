@@ -29,6 +29,8 @@
   "include": [
     "src",
     "pipeline",
+    "e2e",
+    "playwright.config.ts",
     "vite.config.ts",
     "next.config.ts",
     "next-env.d.ts",

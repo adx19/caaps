@@ -1,0 +1,46 @@
+import { randomUUID } from "node:crypto";
+import { test as base, expect } from "@playwright/test";
+import { createServerClient } from "@supabase/ssr";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { localStack } from "./local-stack.ts";
+
+const stack = localStack();
+
+type Fixtures = {
+  /** Service-role client for checking and changing rows behind the browser's back. */
+  db: SupabaseClient;
+  /** A fresh signed-in student; the browser context carries the session cookies. */
+  student: { id: string };
+};
+
+export const test = base.extend<Fixtures>({
+  // Playwright needs an object pattern here even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  db: async ({}, use) => {
+    await use(createClient(stack.url, stack.secretKey, { auth: { persistSession: false } }));
+  },
+  student: async ({ db, context, baseURL }, use) => {
+    const email = `e2e-${randomUUID()}@caaps.test`;
+    const password = randomUUID();
+    const { data, error } = await db.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+    });
+    if (error) throw new Error(error.message);
+
+    // Sign in the way the app's server client does, and hand its cookies to the browser.
+    const jar: { name: string; value: string }[] = [];
+    const auth = createServerClient(stack.url, stack.publishableKey, {
+      cookies: { getAll: () => jar, setAll: (list) => void jar.push(...list) },
+    });
+    const signIn = await auth.auth.signInWithPassword({ email, password });
+    if (signIn.error) throw new Error(signIn.error.message);
+    await context.addCookies(jar.map((c) => ({ name: c.name, value: c.value, url: baseURL! })));
+
+    await use({ id: data.user.id });
+    await db.auth.admin.deleteUser(data.user.id);
+  },
+});
+
+export { expect };
