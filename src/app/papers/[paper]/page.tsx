@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import * as z from "zod";
 import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
@@ -20,7 +21,7 @@ export default async function Paper({
     .select("code, name")
     .eq("code", paper)
     .maybeSingle();
-  if (!p) return <h1>Paper not found</h1>;
+  if (!p) notFound();
   const info = PaperRow.parse(p);
   if (!claims?.claims)
     return (
@@ -57,7 +58,7 @@ export default async function Paper({
         <>
           <form action={startRandomMock.bind(null, paper)}>
             <button type="submit" className="button">
-              Random mock
+              Start a random mock
             </button>
           </form>
           {random === "none" && <p role="status">You have taken every mock for this paper.</p>}

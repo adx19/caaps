@@ -121,7 +121,7 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 
 - Every page: header, one `main` column, footer.
 - Papers list: h1, then a ledger-row list of the three Group I papers.
-- Paper page: h1 paper name, one line of rules ("Each mock: 23 questions, 30 marks, 54 minutes. No negative marking."), Random mock button, then ledger rows of named mocks (name, status, Start/Resume).
+- Paper page: h1 paper name, one line of rules ("Each mock: 23 questions, 30 marks, 54 minutes. No negative marking."), "Start a random mock" button, then ledger rows of named mocks (name, status, Start/Resume).
 - Mock runner: sticky bar (timer, saved state, navigator toggle on phones, Submit) over the question column; navigator to the right on laptops.
 - Results: CAAPS score with double rule under it, %, time used, then topic accuracy rows (v1 block 5).
 

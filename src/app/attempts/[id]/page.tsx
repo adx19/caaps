@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import * as z from "zod";
 import {
   AttemptItemRow,
@@ -13,7 +13,7 @@ export default async function Attempt({ params }: { params: Promise<{ id: string
   const { id } = await params;
   const supabase = await supabaseServer();
   const { data: a } = await supabase.from("attempts").select("*").eq("id", id).maybeSingle();
-  if (!a) return <h1>Attempt not found</h1>;
+  if (!a) notFound();
   const attempt = AttemptRow.parse(a);
   if (attempt.submitted_at || !attempt.deadline_at || Date.parse(attempt.deadline_at) <= Date.now())
     redirect(`/results/${id}`);
