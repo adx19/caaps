@@ -32,6 +32,7 @@ export const Slot = z.object({
   difficulty: z.enum(["easy", "medium", "hard"]),
   kind: z.enum(["concept", "calculation"]),
   section: SectionName.optional(),
+  examinable_detail: z.boolean(),
   key: z.enum(LETTERS),
 });
 export type Slot = z.infer<typeof Slot>;
@@ -91,7 +92,7 @@ export function planSlots(input: {
   for (const cl of input.concepts) {
     for (const topic of cl.topics) {
       for (const c of topic.concepts) {
-        if (c.certainty !== "sure" || input.used.has(c.id)) continue;
+        if (c.certainty !== "sure" || c.source === "memory" || input.used.has(c.id)) continue;
         pool.set(cl.chapter, [...(pool.get(cl.chapter) ?? []), { c, topic }]);
       }
     }
@@ -104,9 +105,12 @@ export function planSlots(input: {
     for (const ch of chs) if ((x -= weight(ch)) <= 0) return ch;
     return chs.at(-1);
   };
-  const pickDifficulty = () => {
-    const x = r();
+  /** 2-mark questions are application questions: medium or hard, in the blueprint's medium:hard ratio. */
+  const pickDifficulty = (marks: 1 | 2) => {
     const d = b.difficulty_mix;
+    if (marks === 2)
+      return r() * (d.medium + d.hard) < d.medium || d.medium + d.hard === 0 ? "medium" : "hard";
+    const x = r();
     return x < d.easy ? "easy" : x < d.easy + d.medium ? "medium" : "hard";
   };
   const slots: Omit<Slot, "key">[] = [];
@@ -123,9 +127,10 @@ export function planSlots(input: {
       figures: c.figures,
       common_mistakes: topic.common_mistakes,
       marks,
-      difficulty: pickDifficulty(),
+      difficulty: pickDifficulty(marks),
       kind: canCalc && r() < b.calc_share ? "calculation" : "concept",
       ...(section ? { section } : {}),
+      examinable_detail: c.examinable_detail,
     });
     return slots.length - 1;
   };
@@ -243,6 +248,7 @@ export function genPrompt(paper: PaperCode, slots: readonly Slot[], task: string
         marks: s.marks,
         difficulty: s.difficulty,
         kind: s.kind,
+        examinable_detail: s.examinable_detail,
       })),
       null,
       1,

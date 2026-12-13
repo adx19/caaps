@@ -1,6 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
-import { groupCalls } from "./gen.ts";
+import { type Blueprint, ConceptList, type Taxonomy } from "../../src/lib/schema/index.ts";
+import { rng } from "../lib/rng.ts";
+import { groupCalls, planSlots } from "./gen.ts";
 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
 
@@ -50,5 +52,84 @@ describe("groupCalls (G1 batching)", () => {
         },
       ),
     );
+  });
+});
+
+describe("planSlots", () => {
+  const concept = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    statement: `The rule that concept ${id} states.`,
+    type: "provision" as const,
+    figures: [],
+    source: "rtp" as const,
+    certainty: "sure" as const,
+    ...over,
+  });
+  const concepts = [
+    {
+      paper: "P2",
+      chapter: "P2.C01",
+      attempt: "JAN-2027",
+      prompt_version: "concepts-v2",
+      model: "m",
+      topics: [
+        {
+          topic_code: "P2.C01",
+          concepts: [
+            ...Array.from({ length: 20 }, (_, i) => concept(`S${i}`)),
+            concept("M1", { source: "memory" }),
+            concept("M2", { source: "memory" }),
+            concept("X1", { examinable_detail: true }),
+          ],
+          common_mistakes: ["mixing up the limits"],
+        },
+      ],
+    },
+  ].map((c) => ConceptList.parse(c));
+  const taxonomy = {
+    paper: "P2",
+    edition: "July, 2024",
+    topics: [{ code: "P2.C01", name: "Chapter", level: "chapter" }],
+  } as Taxonomy;
+  const blueprint = (easy: number) =>
+    ({
+      topic_weights: [{ topic_code: "P2.C01", weight: 1 }],
+      difficulty_mix: { easy, medium: (1 - easy) / 2, hard: (1 - easy) / 2 },
+      calc_share: 0,
+      case_size: { min: 3, max: 5 },
+    }) as unknown as Blueprint;
+  const plan = (seed: number, easy = 1) =>
+    planSlots({
+      blueprint: blueprint(easy),
+      taxonomy,
+      concepts,
+      used: new Set(),
+      standalone: 10,
+      cases: 1,
+      r: rng(seed),
+    });
+
+  it("never uses a concept whose only source is memory", () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        expect(plan(seed).slots.map((s) => s.concept_id)).not.toContain("M1");
+        expect(plan(seed).slots.map((s) => s.concept_id)).not.toContain("M2");
+      }),
+    );
+  });
+
+  it("makes every 2-mark slot medium or hard, even when the mix is all easy", () => {
+    fc.assert(
+      fc.property(fc.integer(), fc.constantFrom(0, 0.5, 1), (seed, easy) => {
+        for (const s of plan(seed, easy).slots)
+          if (s.marks === 2) expect(s.difficulty).not.toBe("easy");
+      }),
+    );
+  });
+
+  it("tells G1 which concepts make a rule, form or circular number examinable", () => {
+    const slots = Array.from({ length: 40 }, (_, seed) => plan(seed).slots).flat();
+    expect(slots.find((s) => s.concept_id === "X1")?.examinable_detail).toBe(true);
+    expect(slots.find((s) => s.concept_id === "S0")?.examinable_detail).toBe(false);
   });
 });

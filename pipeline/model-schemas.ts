@@ -45,6 +45,7 @@ export const ConceptOut = z.object({
           figures: z.array(z.string()),
           source: z.enum(["statutory_update", "rtp", "outline", "memory"]),
           certainty: z.enum(["sure", "uncertain"]),
+          examinable_detail: z.boolean(),
         }),
       ),
       common_mistakes: z.array(z.string()),

@@ -50,6 +50,8 @@ export const Concept = z.object({
   figures: z.array(z.string()),
   source: z.enum(["statutory_update", "rtp", "outline", "memory"]),
   certainty: z.enum(["sure", "uncertain"]),
+  /** True only when the study material expects students to know the rule, e-form or circular number itself. */
+  examinable_detail: z.boolean().default(false),
 });
 export type Concept = z.infer<typeof Concept>;
 
@@ -118,6 +120,10 @@ export const CheckFile = z.object({
       result: CheckResult,
       verifier: VerifierResult.nullable(),
       reason: z.string().nullable(),
+      /** V2 explanation check: ok, the flag note, and whether the explanation was rewritten. */
+      explanation: z
+        .object({ ok: z.boolean(), note: z.string().nullable(), rewritten: z.boolean() })
+        .optional(),
       /** Replacement question JSON when regenerated (validated as Question on read). */
       replacement: z.unknown().optional(),
     }),
