@@ -13,8 +13,8 @@ import {
 } from "../../lib/ledger.ts";
 import { dateIST } from "../../lib/results.ts";
 import { supabaseServer } from "../../lib/supabase/server.ts";
-import { signInWithGoogle } from "../auth/actions.ts";
 import { Motif } from "../motif.tsx";
+import { SignInPrompt } from "../sign-in-prompt.tsx";
 
 export const metadata: Metadata = { title: "Your ledger" };
 
@@ -32,7 +32,11 @@ const time = (seconds: number) => {
   const m = Math.round(seconds / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 };
-const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+const days = (n: number) => (
+  <>
+    <span className="figures">{n}</span> day{n === 1 ? "" : "s"}
+  </>
+);
 
 /** Scores oldest to newest on ruled lines at 0, 10, 20 and 30 marks. The table beside it carries the same data. */
 function Trend({ scores }: { scores: { score: number; max: number }[] }) {
@@ -69,12 +73,7 @@ export default async function Ledger() {
       <>
         <Motif kind="ledger" />
         <h1>Your ledger</h1>
-        <p>Sign in with Google to see your mocks, scores and streaks.</p>
-        <form action={signInWithGoogle}>
-          <button type="submit" className="button">
-            Sign in with Google
-          </button>
-        </form>
+        <SignInPrompt>Sign in with Google to see your mocks, scores and streaks.</SignInPrompt>
       </>
     );
 
@@ -222,8 +221,7 @@ export default async function Ledger() {
           <section className="ledger-section" aria-labelledby="activity-title">
             <h2 id="activity-title">Activity</h2>
             <p>
-              Current streak: <span className="figures">{days(streak.current)}</span>. Longest:{" "}
-              <span className="figures">{days(streak.longest)}</span>.
+              Current streak: {days(streak.current)}. Longest: {days(streak.longest)}.
             </p>
             <ol
               className="activity"

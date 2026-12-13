@@ -4,9 +4,9 @@ import { notFound } from "next/navigation";
 import * as z from "zod";
 import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
-import { signInWithGoogle } from "../../auth/actions.ts";
 import { startMock, startRandomMock } from "./actions.ts";
 import { Motif } from "../../motif.tsx";
+import { SignInPrompt } from "../../sign-in-prompt.tsx";
 
 export async function generateMetadata({
   params,
@@ -46,13 +46,10 @@ export default async function Paper({
     return (
       <>
         <Motif kind="ledger" />
-        <h1>{info.name}</h1>
-        <p>Sign in with Google to take a mock.</p>
-        <form action={signInWithGoogle}>
-          <button type="submit" className="button">
-            Sign in with Google
-          </button>
-        </form>
+        <h1>
+          {info.code}: {info.name}
+        </h1>
+        <SignInPrompt>Sign in with Google to take a mock.</SignInPrompt>
       </>
     );
 

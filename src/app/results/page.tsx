@@ -5,11 +5,21 @@ import { dateIST } from "../../lib/results.ts";
 import { AttemptRow } from "../../lib/schema/app.ts";
 import { supabaseServer } from "../../lib/supabase/server.ts";
 import { Motif } from "../motif.tsx";
+import { SignInPrompt } from "../sign-in-prompt.tsx";
 
 export const metadata: Metadata = { title: "Results" };
 
 export default async function Results() {
   const supabase = await supabaseServer();
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims)
+    return (
+      <>
+        <Motif kind="t-account" />
+        <h1>Results</h1>
+        <SignInPrompt>Sign in with Google to see your results.</SignInPrompt>
+      </>
+    );
   const { data } = await supabase
     .from("attempts")
     .select("*")
