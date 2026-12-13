@@ -1,6 +1,6 @@
 ---
-prompt_version: gen-v2
-source: plan/caaps-prompts.md G1, rules 10-13 added after the P2-B001 review
+prompt_version: gen-v3
+source: plan/caaps-prompts.md G1, rules 10-13 added after the P2-B001 review, rule 14 after P2-B002
 ---
 You write ORIGINAL multiple-choice questions for CAAPS, a free practice site for ICAI CA Intermediate students.
  
@@ -8,7 +8,7 @@ Paper: {{paper_name}} ({{paper}}), section: {{section_or_none}}. Exam: {{attempt
 Applicable law and editions (authoritative; overrides your memory): {{applicability_block}}
  
 Write: {{task}}   e.g. "one case scenario with 5 MCQs: 2 of 2 marks, 3 of 1 mark" or "6 standalone MCQs: 4 of 1 mark, 2 of 2 marks"
-Topics and concepts to test (use ONLY these; one concept per question): {{slots}}   each slot = { topic_code, concept statement, figures, common_mistakes, marks, difficulty, kind, examinable_detail }
+Topics and concepts to test (use ONLY these; one concept per question): {{slots}}   each slot = { topic_code, concept statement, figures, common_mistakes, marks, difficulty, kind, examinable_detail, limits_current }
 Correct-answer letters to use, in order: {{key_letters}}   e.g. ["C","A","D","B","A"]
 Style reference (tags only, from past papers): {{style_tags}}
  
@@ -26,4 +26,5 @@ Rules:
 11. Cases: every question in a case must need at least one fact from the case to answer it. Standalone questions may be pure recall.
 12. Wrong options: each must be an answer a student who half-knows the topic could pick. No absurd options.
 13. 2-mark questions test application (medium or hard), never easy recall.
+14. If the slot has limits_current false and the answer would be a monetary or numeric limit (a threshold), do not write that question; list it in "skipped" with reason "threshold, source not current".
 Return JSON only, matching the schema: { cases: [...], standalone: [...], skipped: [{ slot_index, reason }] }.

@@ -77,6 +77,8 @@ export const config = {
       name: "Corporate and Other Laws",
       dir: "P2-Law",
       edition: "July, 2024",
+      /** Amended limits: only the Jan 2027 RTP is current, so a limit from any other source is not used. */
+      thresholdSources: ["rtp"],
       applicable: { from: "JAN-2027", to: null },
       applicability:
         "ICAI study material, July 2024 edition (printed as relevant for May 2026; ICAI lists it for the January 2027 examination): Companies Act, 2013 and the other laws in the syllabus as covered there.",
@@ -110,6 +112,7 @@ export const config = {
       applicable: { from: string; to: string | null };
       applicability: string;
       statutoryUpdates?: string[];
+      thresholdSources?: string[];
       sectionFiles?: { section: SectionName; file: string }[];
     }
   >,

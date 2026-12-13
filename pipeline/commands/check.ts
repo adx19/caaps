@@ -210,6 +210,10 @@ async function regenerate(
     kind: q.kind,
     ...(q.section ? { section: q.section } : {}),
     examinable_detail: concept?.examinable_detail ?? false,
+    limits_current:
+      !concept ||
+      !paperConfig(paper).thresholdSources ||
+      paperConfig(paper).thresholdSources!.includes(concept.source),
     key: LETTERS[q.correct_index]!,
   };
   const task = scenario
