@@ -79,6 +79,9 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 - One exception, the home page paper cards (`.paper-card`): white surface, `1px solid` rule border, radius `4px`, no shadow, no lift. Code in Courier Prime, name in Young Serif 1.25rem (green and underlined when it links), status ("3 mocks ready" or "Being prepared") under a `3px double` rule. Hover: border turns ink. A paper not loaded yet is not a link.
 - Sample question (`.sample`, home hero only): white sheet ruled every `2rem` with the rule colour at 60%, `3px double` rule left margin, padding `1.5rem` (`1rem` on phones). "Sample" tag, Q-number and marks in Courier Prime, case text with a `3px` rule left border, four static option rows (the key: green border, green 8% fill, "Key" tag and a green tick), then "CAAPS score 21 / 30" with the figures in green Courier Prime 1.5rem over a `3px double` ink rule. Not interactive.
 - Audit trail (`.audit-trail`): ledger rows with a green tick (20px, stroke 2.5) beside a Young Serif 1.125rem label and the text; the open last row has a `2px` brass square instead of a tick. No numbers.
+- Ledger rows (`.mock-list`) and tables (`.ledger`) sit on a white sheet with a `1px solid` rule border; table headings in Young Serif, number columns right-aligned with their headings; tighter padding and 0.875rem below 600px.
+- Signed-out pages that need an account show one line of why and the "Sign in with Google" button (`SignInPrompt`).
+- Your ledger (`/ledger`, header link when signed in): avatar (56px, radius 4px) and name, Totals and By paper tables, a score trend per paper (ink line on ruled lines at 0/10/20/30, green dots, with a table of the same data), an activity grid (12 weeks, 14px cells, green for a day with a submitted mock), weakest chapters and recent attempts as ledger rows. Ledger motif. Personal only.
 - Feature row (`.features`): 4 columns on laptops, 2 from 600px, 1 on phones; each item under a `3px double` rule.
 - Case box (`.case`): white surface, `3px solid` rule left border (margin line), padding `1rem`. Shown above each question of the case.
 - Dialog (`<dialog>`): paper or white surface, `1px solid` rule border, radius `4px`, backdrop `rgb(28 43 69 / 0.4)`, `overscroll-behavior: contain`.
@@ -143,6 +146,8 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 Use only these steps.
 
 ### Grid & Container
+
+- Every page: header, main and footer share `min(100% - 2rem, 72rem)`; reading text (paragraphs, lists, tables, h1, h2) keeps `max-width: 70ch`. h1 `clamp(2rem, 1.6rem + 1.5vw, 2.5rem)` (home larger).
 
 - Text pages: `width: min(100% - 2rem, 70ch)`, centred.
 - Mock runner on laptops: `min(100% - 2rem, 72rem)`, grid `1fr 18rem`, gap `1.5rem`.
