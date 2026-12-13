@@ -11,6 +11,7 @@ describe("securityHeaders", () => {
     expect(csp).toContain("connect-src 'self' https://abc.supabase.co");
     expect(csp).toContain("form-action 'self' https://abc.supabase.co https://accounts.google.com");
     expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("img-src 'self' data: blob: https://lh3.googleusercontent.com");
     expect(csp).not.toContain("unsafe-eval");
     expect(get(h, "X-Content-Type-Options")).toBe("nosniff");
     expect(get(h, "Referrer-Policy")).toBe("strict-origin-when-cross-origin");

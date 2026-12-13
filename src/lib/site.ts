@@ -15,7 +15,8 @@ export function securityHeaders(supabaseUrl: string, production: boolean) {
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    // Google profile pictures on "Your ledger".
+    "img-src 'self' data: blob: https://lh3.googleusercontent.com",
     "font-src 'self'",
     `connect-src 'self' ${supabase}`,
     `form-action 'self' ${supabase} https://accounts.google.com`,
