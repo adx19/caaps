@@ -1,8 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
-import { type Blueprint, ConceptList, type Taxonomy } from "../../src/lib/schema/index.ts";
+import {
+  Batch,
+  type Blueprint,
+  type CheckFile,
+  ConceptList,
+  type Taxonomy,
+} from "../../src/lib/schema/index.ts";
+import { q } from "../../src/lib/schema/test-fixtures.ts";
 import { rng } from "../lib/rng.ts";
-import { groupCalls, planSlots } from "./gen.ts";
+import { groupCalls, planSlots, usedConceptIds } from "./gen.ts";
 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
 
@@ -131,5 +138,215 @@ describe("planSlots", () => {
     const slots = Array.from({ length: 40 }, (_, seed) => plan(seed).slots).flat();
     expect(slots.find((s) => s.concept_id === "X1")?.examinable_detail).toBe(true);
     expect(slots.find((s) => s.concept_id === "S0")?.examinable_detail).toBe(false);
+  });
+});
+
+const mk = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  statement: `The rule that concept ${id} states.`,
+  type: "provision" as const,
+  figures: [],
+  source: "rtp" as const,
+  certainty: "sure" as const,
+  ...over,
+});
+const chapterList = (ch: string, concepts: ReturnType<typeof mk>[]) =>
+  ConceptList.parse({
+    paper: "P2",
+    chapter: ch,
+    attempt: "JAN-2027",
+    prompt_version: "concepts-v2",
+    model: "m",
+    topics: [{ topic_code: ch, concepts, common_mistakes: ["a mistake"] }],
+  });
+const tax2 = {
+  paper: "P2",
+  edition: "July, 2024",
+  topics: [
+    { code: "P2.C01", name: "One", level: "chapter" },
+    { code: "P2.C02", name: "Two", level: "chapter" },
+  ],
+} as Taxonomy;
+const bp = (w1: number, w2: number, size: number) =>
+  ({
+    topic_weights: [
+      { topic_code: "P2.C01", weight: w1 },
+      { topic_code: "P2.C02", weight: w2 },
+    ],
+    difficulty_mix: { easy: 0.4, medium: 0.4, hard: 0.2 },
+    calc_share: 0,
+    case_size: { min: size, max: size },
+  }) as unknown as Blueprint;
+const chapterOfSlot = (code: string) => code.slice(0, 6);
+
+describe("planSlots: cases", () => {
+  const concepts = [
+    chapterList(
+      "P2.C01",
+      ["A0", "A1", "A2", "A3"].map((id) => mk(id)),
+    ),
+    chapterList(
+      "P2.C02",
+      Array.from({ length: 20 }, (_, i) => mk(`B${i}`)),
+    ),
+  ];
+
+  it("keeps a case inside one chapter, shrinks it to fit, and turns leftovers into standalone questions", () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        const p = planSlots({
+          blueprint: bp(1, 0.001, 6),
+          taxonomy: tax2,
+          concepts,
+          used: new Set(),
+          standalone: 2,
+          cases: 1,
+          r: rng(seed),
+        });
+        expect(p.slots).toHaveLength(2 + 6);
+        const caseSlots = p.groups.flatMap((g) => g.cases);
+        expect(caseSlots).toHaveLength(1);
+        const one = caseSlots[0]!;
+        expect(one.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(one.map((i) => chapterOfSlot(p.slots[i]!.topic_code))).size).toBe(1);
+      }),
+    );
+  });
+
+  it("never builds a case smaller than 3", () => {
+    const small = [
+      chapterList(
+        "P2.C01",
+        ["A0", "A1"].map((id) => mk(id)),
+      ),
+      chapterList(
+        "P2.C02",
+        ["B0", "B1"].map((id) => mk(id)),
+      ),
+    ];
+    const p = planSlots({
+      blueprint: bp(1, 1, 4),
+      taxonomy: tax2,
+      concepts: small,
+      used: new Set(),
+      standalone: 0,
+      cases: 1,
+      r: rng(1),
+    });
+    expect(p.groups.flatMap((g) => g.cases)).toHaveLength(0);
+    expect(p.slots).toHaveLength(4);
+  });
+});
+
+describe("planSlots: concept reuse", () => {
+  it("uses every unused concept of a chapter before reusing one", () => {
+    const concepts = [
+      chapterList(
+        "P2.C01",
+        Array.from({ length: 10 }, (_, i) => mk(`A${i}`)),
+      ),
+    ];
+    const used = new Set(Array.from({ length: 8 }, (_, i) => `A${i}`));
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        const p = planSlots({
+          blueprint: bp(1, 0, 3),
+          taxonomy: tax2,
+          concepts,
+          used,
+          standalone: 4,
+          cases: 0,
+          r: rng(seed),
+        });
+        const ids = p.slots.map((s) => s.concept_id);
+        expect(ids).toContain("A8");
+        expect(ids).toContain("A9");
+        expect(new Set(ids).size).toBe(4);
+      }),
+    );
+  });
+
+  it("counts passed, held and unchecked questions as used; a dropped question frees its concept", () => {
+    const batch = Batch.parse({
+      batch_id: "P2-B001",
+      paper: "P2",
+      attempt: "JAN-2027",
+      applicable_from: "JAN-2027",
+      applicable_to: null,
+      blueprint_version: 1,
+      prompt_version: "gen-v2",
+      model: "m",
+      created_at: "2026-12-13T00:00:00.000Z",
+      cases: [],
+      standalone: ["passed", "held", "dropped", "unchecked"].map((st, i) =>
+        q({
+          local_id: `P2-B001-Q00${i + 1}`,
+          concept: `P2.C03#${i + 1} ${st} concept`,
+          stem: `Question number ${i + 1} stem?`,
+        }),
+      ),
+      skipped: [],
+    });
+    const item = (status: "passed" | "held" | "dropped") => ({
+      status,
+      regenerated: false,
+      result: {} as never,
+      verifier: null,
+      reason: null,
+    });
+    const check: CheckFile = {
+      batch_id: "P2-B001",
+      items: {
+        "P2-B001-Q001": item("passed"),
+        "P2-B001-Q002": item("held"),
+        "P2-B001-Q003": item("dropped"),
+      },
+    };
+    expect([...usedConceptIds([{ batch, check }])].sort()).toEqual([
+      "P2.C03#1",
+      "P2.C03#2",
+      "P2.C03#4",
+    ]);
+  });
+});
+
+describe("planSlots: thresholds", () => {
+  const concepts = [
+    chapterList("P2.C01", [
+      mk("L-rtp", { type: "limit", source: "rtp" }),
+      mk("L-outline", { type: "limit", source: "outline" }),
+      mk("P-outline", { source: "outline" }),
+    ]),
+  ];
+  it("for a paper whose limits must come from the RTP, never plans a limit concept from another source", () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        const p = planSlots({
+          blueprint: bp(1, 0, 3),
+          taxonomy: tax2,
+          concepts,
+          used: new Set(),
+          standalone: 2,
+          cases: 0,
+          r: rng(seed),
+          thresholdSources: ["rtp"],
+        });
+        expect(p.slots.map((s) => s.concept_id)).not.toContain("L-outline");
+        for (const s of p.slots) expect(s.limits_current).toBe(s.concept_id === "L-rtp");
+      }),
+    );
+  });
+  it("other papers keep every limit concept", () => {
+    const p = planSlots({
+      blueprint: bp(1, 0, 3),
+      taxonomy: tax2,
+      concepts,
+      used: new Set(),
+      standalone: 3,
+      cases: 0,
+      r: rng(2),
+    });
+    expect(p.slots.map((s) => s.concept_id).sort()).toEqual(["L-outline", "L-rtp", "P-outline"]);
+    for (const s of p.slots) expect(s.limits_current).toBe(true);
   });
 });

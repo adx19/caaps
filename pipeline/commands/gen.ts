@@ -4,6 +4,7 @@ import {
   Batch,
   Blueprint,
   Case,
+  CheckFile,
   ConceptList,
   Question,
   SectionName,
@@ -33,6 +34,8 @@ export const Slot = z.object({
   kind: z.enum(["concept", "calculation"]),
   section: SectionName.optional(),
   examinable_detail: z.boolean(),
+  /** False when a monetary or numeric limit from this concept's source may be out of date (G1 skips such a question). */
+  limits_current: z.boolean().default(true),
   key: z.enum(LETTERS),
 });
 export type Slot = z.infer<typeof Slot>;
@@ -61,18 +64,34 @@ export function paperBatchIds(ctx: Ctx, paper: PaperCode) {
   );
 }
 
-/** Concept ids already used by this paper's batches, so new questions test new concepts. */
-function usedConcepts(ctx: Ctx, paper: PaperCode) {
+/** Concept ids of passed, held or not yet checked questions; a dropped question frees its concept. */
+export function usedConceptIds(entries: readonly { batch: Batch; check: CheckFile | null }[]) {
   const used = new Set<string>();
-  for (const id of paperBatchIds(ctx, paper)) {
-    const b = readJson(ctx.paths.batch(id), Batch);
-    for (const q of [...b.standalone, ...b.cases.flatMap((c) => c.questions)])
-      used.add(q.concept.split(" ")[0]!);
-  }
+  for (const { batch, check } of entries)
+    for (const q of [...batch.standalone, ...batch.cases.flatMap((c) => c.questions)])
+      if (check?.items[q.local_id]?.status !== "dropped") used.add(q.concept.split(" ")[0]!);
   return used;
 }
 
-/** Chooses topics, concepts, marks, difficulty, kind and balanced key letters for one batch. */
+function usedConcepts(ctx: Ctx, paper: PaperCode) {
+  return usedConceptIds(
+    paperBatchIds(ctx, paper).map((id) => ({
+      batch: readJson(ctx.paths.batch(id), Batch),
+      check: exists(ctx.paths.check(id)) ? readJson(ctx.paths.check(id), CheckFile) : null,
+    })),
+  );
+}
+
+type PoolEntry = {
+  c: ConceptList["topics"][number]["concepts"][number];
+  topic: ConceptList["topics"][number];
+};
+
+/**
+ * Chooses topics, concepts, marks, difficulty, kind and balanced key letters for one batch.
+ * A chapter's unused concepts all go before any used one is reused. A case stays inside one
+ * chapter and shrinks to what that chapter has left (never below 3); missing case slots become standalone.
+ */
 export function planSlots(input: {
   blueprint: Blueprint;
   taxonomy: Taxonomy;
@@ -81,25 +100,32 @@ export function planSlots(input: {
   standalone: number;
   cases: number;
   r: () => number;
+  /** Sources a monetary or numeric limit must come from to count as current (P2: the attempt's RTP). */
+  thresholdSources?: readonly string[];
 }): Omit<Plan, "batch_id" | "paper"> {
-  const { blueprint: b, r } = input;
+  const { blueprint: b, r, thresholdSources } = input;
   const sectionOf = (code: string) =>
     input.taxonomy.topics.find((t) => t.code === chapterOf(code))?.section;
-  const pool = new Map<
-    string,
-    { c: ConceptList["topics"][number]["concepts"][number]; topic: ConceptList["topics"][number] }[]
-  >();
+  const limitsCurrent = (c: PoolEntry["c"]) =>
+    !thresholdSources || thresholdSources.includes(c.source);
+  const fresh = new Map<string, PoolEntry[]>();
+  const reuse = new Map<string, PoolEntry[]>();
   for (const cl of input.concepts) {
     for (const topic of cl.topics) {
       for (const c of topic.concepts) {
-        if (c.certainty !== "sure" || c.source === "memory" || input.used.has(c.id)) continue;
-        pool.set(cl.chapter, [...(pool.get(cl.chapter) ?? []), { c, topic }]);
+        if (c.certainty !== "sure" || c.source === "memory") continue;
+        if (c.type === "limit" && !limitsCurrent(c)) continue;
+        const into = input.used.has(c.id) ? reuse : fresh;
+        into.set(cl.chapter, [...(into.get(cl.chapter) ?? []), { c, topic }]);
       }
     }
   }
+  const chapters = [...new Set([...fresh.keys(), ...reuse.keys()])];
+  /** What the chapter can give next: its unused concepts, or once those are gone, the used ones. */
+  const available = (ch: string) => fresh.get(ch)?.length || reuse.get(ch)?.length || 0;
   const weight = (ch: string) => b.topic_weights.find((t) => t.topic_code === ch)?.weight ?? 0.02;
   const pickChapter = (ok: (ch: string) => boolean) => {
-    const chs = [...pool.keys()].filter((ch) => pool.get(ch)!.length && ok(ch));
+    const chs = chapters.filter((ch) => available(ch) && ok(ch));
     const total = chs.reduce((s, ch) => s + weight(ch), 0);
     let x = r() * total;
     for (const ch of chs) if ((x -= weight(ch)) <= 0) return ch;
@@ -115,7 +141,7 @@ export function planSlots(input: {
   };
   const slots: Omit<Slot, "key">[] = [];
   const takeSlot = (ch: string, marks: 1 | 2) => {
-    const list = pool.get(ch)!;
+    const list = fresh.get(ch)?.length ? fresh.get(ch)! : reuse.get(ch)!;
     const { c, topic } = list.splice(Math.floor(r() * list.length), 1)[0]!;
     const canCalc = c.type === "formula" || c.type === "limit" || c.figures.length > 0;
     const section = sectionOf(topic.topic_code);
@@ -131,26 +157,26 @@ export function planSlots(input: {
       kind: canCalc && r() < b.calc_share ? "calculation" : "concept",
       ...(section ? { section } : {}),
       examinable_detail: c.examinable_detail,
+      limits_current: limitsCurrent(c),
     });
     return slots.length - 1;
   };
   const caseSlots: number[][] = [];
+  let leftover = 0;
   for (let i = 0; i < input.cases; i++) {
-    const ch = pickChapter(() => true);
-    if (!ch) throw new Error("no concepts left to build a case");
-    const section = sectionOf(ch);
-    const size = b.case_size.min + Math.floor(r() * (b.case_size.max - b.case_size.min + 1));
-    const twos = Math.max(1, Math.round((size * 7) / 23));
-    const idx: number[] = [];
-    for (let j = 0; j < size; j++) {
-      const from = pool.get(ch)!.length ? ch : pickChapter((c) => sectionOf(c) === section);
-      if (!from) throw new Error(`not enough concepts in ${ch} for a case of ${size}`);
-      idx.push(takeSlot(from, j < twos ? 2 : 1));
+    const want = b.case_size.min + Math.floor(r() * (b.case_size.max - b.case_size.min + 1));
+    const ch = pickChapter((c) => available(c) >= 3);
+    if (!ch) {
+      leftover += want;
+      continue;
     }
-    caseSlots.push(idx);
+    const size = Math.min(want, available(ch));
+    leftover += want - size;
+    const twos = Math.max(1, Math.round((size * 7) / 23));
+    caseSlots.push(Array.from({ length: size }, (_, j) => takeSlot(ch, j < twos ? 2 : 1)));
   }
   const singles: number[] = [];
-  for (let i = 0; i < input.standalone; i++) {
+  for (let i = 0; i < input.standalone + leftover; i++) {
     const ch = pickChapter(() => true);
     if (!ch) throw new Error("no concepts left for standalone questions");
     singles.push(takeSlot(ch, r() < 7 / 23 ? 2 : 1));
@@ -249,6 +275,7 @@ export function genPrompt(paper: PaperCode, slots: readonly Slot[], task: string
         difficulty: s.difficulty,
         kind: s.kind,
         examinable_detail: s.examinable_detail,
+        limits_current: s.limits_current,
       })),
       null,
       1,
@@ -299,6 +326,7 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
         taxonomy: readJson(ctx.paths.taxonomy(paper), Taxonomy),
         concepts: loadConcepts(ctx, paper),
         used: usedConcepts(ctx, paper),
+        thresholdSources: paperConfig(paper).thresholdSources,
         standalone,
         cases,
         r: rng(Date.now()),
