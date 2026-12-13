@@ -11,7 +11,11 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "github" : "list",
   use: { baseURL: `http://localhost:${port}`, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Laptop first, then phone: the report test pauses a shared mock, so the two never run at once.
+  projects: [
+    { name: "laptop", use: { ...devices["Desktop Chrome"] } },
+    { name: "phone", use: { ...devices["Pixel 7"] }, dependencies: ["laptop"] },
+  ],
   webServer: {
     // CI builds first and serves the build; locally the dev server is enough.
     command: process.env.CI

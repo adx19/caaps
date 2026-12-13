@@ -1,0 +1,106 @@
+import { PAPER } from "./global-setup.ts";
+import { expect, test } from "./fixtures.ts";
+import { navigator, option, startMock } from "./helpers.ts";
+
+test("the home page says what CAAPS is and how its questions are made", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle(/CAAPS/);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(main).toContainText("23 questions, 30 marks, 54 minutes");
+  await expect(main).toContainText("Unreviewed");
+  await expect(main).toContainText("Report this question");
+  await expect(main).toContainText("not affiliated with ICAI");
+  await main.getByRole("link", { name: "Choose a paper" }).click();
+  await page.waitForURL("/papers");
+  await expect(page).toHaveTitle("Papers | CAAPS");
+});
+
+test("the first Tab reaches a skip link that moves focus to the main content", async ({ page }) => {
+  await page.goto("/papers");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+});
+
+test("a signed-out visitor gets the sign-in button on the paper page", async ({ page }) => {
+  await page.goto(`/papers/${PAPER}`);
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Sign in with Google" }),
+  ).toBeVisible();
+});
+
+test("the runner names each question's state, moves focus and shows saving and submitting", async ({
+  page,
+  student: _signedIn,
+}) => {
+  const id = await startMock(page);
+  await expect(page).toHaveTitle("Mock | CAAPS");
+
+  // A slow save shows "Saving…" until it lands.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/rest/v1/rpc/save_answer", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await option(page, "A Option one").check();
+  const bar = page.getByTestId("runner-bar");
+  await expect(bar).toContainText("Saving…");
+  release();
+  await expect(bar).not.toContainText("Saving…");
+  await page.unroute("**/rest/v1/rpc/save_answer");
+
+  await page.getByRole("button", { name: "Mark for review" }).click();
+  const nav = await navigator(page);
+  await expect(
+    nav.getByRole("button", { name: "Question 1, answered, marked for review" }),
+  ).toHaveAttribute("aria-current", "step");
+  await expect(nav.getByRole("button", { name: "Question 2, not answered" })).toBeVisible();
+  await expect(nav).toContainText("Answered");
+  await expect(nav).toContainText("Marked for review");
+
+  // Moving to another question puts focus on its text.
+  await nav.getByRole("button", { name: /^Question 2,/ }).click();
+  await expect(page.locator("legend")).toBeFocused();
+  await expect(page.locator("legend")).toContainText("Test question 2");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.locator("legend")).toBeFocused();
+  await expect(page.locator("legend")).toContainText("Test question 3");
+
+  // Submitting shows its state and cannot be pressed twice.
+  await page.route("**/rest/v1/rpc/submit_attempt", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await (await navigator(page)).getByRole("button", { name: "Submit mock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Submitting…" }),
+  ).toBeDisabled();
+  await page.waitForURL(`/results/${id}`);
+  await expect(page).toHaveTitle("CAAPS score | CAAPS");
+});
+
+test("buttons and links outside running text are at least 44px tall on a phone", async ({
+  page,
+  student: _signedIn,
+}, info) => {
+  test.skip(info.project.name !== "phone", "phone only");
+  await startMock(page);
+  const nav = await navigator(page);
+  const targets = [
+    ...(await page.locator(".site-header a, .site-header button").all()),
+    ...(await nav.getByRole("button").all()),
+    ...(await page.locator(".runner-bar button, .question .q-actions button").all()),
+  ];
+  for (const t of targets) {
+    const name = (await t.textContent()) ?? "";
+    const box = await t.boundingBox();
+    expect(box, `${name} is on screen`).not.toBeNull();
+    expect(box!.height, name).toBeGreaterThanOrEqual(44);
+  }
+});

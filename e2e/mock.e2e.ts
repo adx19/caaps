@@ -1,6 +1,6 @@
 import { CASE_POSITIONS, PAPER } from "./global-setup.ts";
 import { expect, test } from "./fixtures.ts";
-import { mockRow, option, startMock } from "./helpers.ts";
+import { cell, mockRow, navigator, option, startMock } from "./helpers.ts";
 
 test("unknown pages answer 404", async ({ request }) => {
   expect((await request.get("/papers/P9")).status()).toBe(404);
@@ -47,8 +47,7 @@ test("a student takes a mock from start to score", async ({ page, db, student })
     .toBe(true);
 
   // A case question shows its scenario.
-  const nav = page.getByRole("navigation", { name: "Question navigator" });
-  await nav.getByRole("button", { name: String(CASE_POSITIONS[0]), exact: true }).click();
+  await cell(await navigator(page), CASE_POSITIONS[0]!).click();
   await expect(page.getByText("Test case scenario.")).toBeVisible();
   // Question 21: correct answer is A (2 marks).
   await option(page, "A Option one").check();
@@ -66,7 +65,7 @@ test("a student takes a mock from start to score", async ({ page, db, student })
     )
     .toBe(0);
 
-  await nav.getByRole("button", { name: "Submit mock" }).click();
+  await (await navigator(page)).getByRole("button", { name: "Submit mock" }).click();
   const dialog = page.getByRole("dialog", { name: "Submit this mock?" });
   await expect(dialog).toContainText("Answered 2 of 23");
   await dialog.getByRole("button", { name: "Submit", exact: true }).click();
@@ -97,10 +96,7 @@ test("a double submit scores once", async ({ page, db, student }) => {
         ).data?.chosen,
     )
     .toBe(0);
-  await page
-    .getByRole("navigation", { name: "Question navigator" })
-    .getByRole("button", { name: "Submit mock" })
-    .click();
+  await (await navigator(page)).getByRole("button", { name: "Submit mock" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Submit", exact: true }).dblclick();
   await page.waitForURL(`/results/${id}`);
   const first = (await db.from("attempts").select("submitted_at, score").eq("id", id).single())
@@ -214,10 +210,7 @@ test("two tabs share one attempt and the last answer wins", async ({ page, db, s
   await expect(option(page, "B Option two")).toBeChecked();
 
   // Submitting in one tab closes the other.
-  await other
-    .getByRole("navigation", { name: "Question navigator" })
-    .getByRole("button", { name: "Submit mock" })
-    .click();
+  await (await navigator(other)).getByRole("button", { name: "Submit mock" }).click();
   await other.getByRole("dialog").getByRole("button", { name: "Submit", exact: true }).click();
   await other.waitForURL(`/results/${id}`);
   await option(page, "C Option three").check();
@@ -259,9 +252,9 @@ test("a reload mid-mock keeps answers, marks and the deadline", async ({
 
   await page.reload();
   await expect(option(page, "C Option three")).toBeChecked();
-  const nav = page.getByRole("navigation", { name: "Question navigator" });
-  await expect(nav.getByRole("button", { name: "1", exact: true })).toHaveClass(/answered/);
-  await expect(nav.getByRole("button", { name: "2", exact: true })).toHaveClass(/marked/);
+  const nav = await navigator(page);
+  await expect(cell(nav, 1)).toHaveAccessibleName("Question 1, answered");
+  await expect(cell(nav, 2)).toHaveAccessibleName("Question 2, not answered, marked for review");
   expect(
     (await db.from("attempts").select("deadline_at").eq("id", id).single()).data?.deadline_at,
   ).toBe(deadline);
