@@ -17,6 +17,8 @@ export const config = {
     concepts: "gemini-3.5-flash-lite",
     /** G1 generator. */
     generate: "gemini-3.8-flash",
+    /** V2 explanation check (cheap; the key is given, only the explanation is judged). Rewrites use the generator. */
+    explain: "gemini-3.5-flash-lite",
     /** V1 blind verifier: a different model from the generator, for a more independent second opinion. */
     verify: "gemini-3.6-flash",
   },
@@ -38,6 +40,7 @@ export const config = {
   casesPerCall: 2,
   /** V1: questions verified per call (each judged on its own). */
   verifyPerCall: 8,
+  explainPerCall: 10,
   /**
    * Mock shape for the attempt (23 Qs = 16 x 1 + 7 x 2, 30 marks, 54 min are fixed in the schema). Used until
    * the attempt's own MTP is tagged; older-pattern papers (15 x 2) never set the shape.

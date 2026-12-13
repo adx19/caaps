@@ -18,7 +18,8 @@ import { exists, readJson, writeJson, writeText } from "../store.ts";
 import type { Ctx } from "./context.ts";
 import { genPrompt, loadConcepts, paperBatchIds, type Slot, toQuestion } from "./gen.ts";
 
-type Item = { q: Question; scenario: string | null };
+/** A question as the checkers see it; outline = its chapter in the taxonomy, for V1's syllabus test. */
+type Item = { q: Question; scenario: string | null; outline?: string };
 const itemsOf = (b: Batch): Item[] => [
   ...b.cases.flatMap((c) => c.questions.map((q) => ({ q, scenario: c.scenario }))),
   ...b.standalone.map((q) => ({ q, scenario: null })),
@@ -47,6 +48,27 @@ function earlierPool(ctx: Ctx, paper: PaperCode, batchId: string) {
   return pool;
 }
 
+/** The question's chapter and that chapter's units, from the taxonomy. */
+export function chapterOutline(taxonomy: Taxonomy, code: string): string {
+  const ch = code.split(".").slice(0, 2).join(".");
+  const chapter = taxonomy.topics.find((t) => t.code === ch);
+  const units = taxonomy.topics.filter((t) => t.level === "unit" && t.code.startsWith(`${ch}.`));
+  const head = `${ch} ${chapter?.name ?? "(not in the taxonomy)"}`;
+  return units.length
+    ? `${head} (units: ${units.map((u) => `${u.code} ${u.name}`).join("; ")})`
+    : head;
+}
+
+const itemText = ({ q, scenario }: Item, k: number) => {
+  const o = q.options;
+  return [
+    `Item ${k + 1}`,
+    `Case (if any): ${scenario ?? "(none)"}`,
+    `Question (${q.marks} marks): ${q.stem}`,
+    `A) ${o[0]}  B) ${o[1]}  C) ${o[2]}  D) ${o[3]}`,
+  ];
+};
+
 /** The verifier's reply for one call: one verdict per numbered item. */
 const VerifyOut = z.object({ results: z.array(VerifierResult.extend({ item: z.number().int() })) });
 
@@ -63,15 +85,9 @@ export async function verifyMany(
   for (let i = 0; i < items.length; i += config.verifyPerCall) {
     const chunk = items.slice(i, i + config.verifyPerCall);
     const text = chunk
-      .map(({ q, scenario }, k) => {
-        const o = q.options;
-        return [
-          `Item ${k + 1}`,
-          `Case (if any): ${scenario ?? "(none)"}`,
-          `Question (${q.marks} marks): ${q.stem}`,
-          `A) ${o[0]}  B) ${o[1]}  C) ${o[2]}  D) ${o[3]}`,
-        ].join("\n");
-      })
+      .map((it, k) =>
+        [...itemText(it, k), `Syllabus outline: ${it.outline ?? "(none)"}`].join("\n"),
+      )
       .join("\n\n");
     const reply = await callJson(transport, VerifyOut, {
       model: config.models.verify,
@@ -87,6 +103,88 @@ export async function verifyMany(
   }
   return out;
 }
+const ExplainOut = z.object({
+  results: z.array(
+    z.object({ item: z.number().int(), ok: z.boolean(), wrong_statement: z.string().nullable() }),
+  ),
+});
+export type ExplainVerdict = { ok: boolean; note: string | null };
+
+/** V2: up to explainPerCall questions per call, with key and explanation; flags any wrong statement in the explanation. */
+export async function checkExplanations(
+  transport: Transport,
+  paper: PaperCode,
+  items: readonly Item[],
+): Promise<(ExplainVerdict | undefined)[]> {
+  const out: (ExplainVerdict | undefined)[] = Array.from({ length: items.length }, () => undefined);
+  for (let i = 0; i < items.length; i += config.explainPerCall) {
+    const chunk = items.slice(i, i + config.explainPerCall);
+    const text = chunk
+      .map((it, k) =>
+        [
+          ...itemText(it, k),
+          `Key: ${LETTERS[it.q.correct_index]}`,
+          `Explanation: ${it.q.explanation}`,
+        ].join("\n"),
+      )
+      .join("\n\n");
+    const reply = await callJson(transport, ExplainOut, {
+      model: config.models.explain,
+      prompt: fill(loadPrompt("explain").text, {
+        attempt: config.attempt,
+        applicability_block: paperConfig(paper).applicability,
+        items: text,
+      }),
+      docs: [],
+    });
+    for (const r of reply.results)
+      if (r.item >= 1 && r.item <= chunk.length && !out[i + r.item - 1])
+        out[i + r.item - 1] = { ok: r.ok, note: r.ok ? null : (r.wrong_statement ?? "flagged") };
+  }
+  return out;
+}
+
+const RewriteOut = z.object({
+  results: z.array(
+    z.object({ item: z.number().int(), explanation: z.string().trim().min(40).max(1500) }),
+  ),
+});
+
+/** Rewrites only the explanations V2 flagged (generator model), up to explainPerCall per call. */
+export async function rewriteExplanations(
+  transport: Transport,
+  paper: PaperCode,
+  items: readonly (Item & { note: string })[],
+): Promise<(string | undefined)[]> {
+  const out: (string | undefined)[] = Array.from({ length: items.length }, () => undefined);
+  for (let i = 0; i < items.length; i += config.explainPerCall) {
+    const chunk = items.slice(i, i + config.explainPerCall);
+    const text = chunk
+      .map((it, k) =>
+        [
+          ...itemText(it, k),
+          `Key: ${LETTERS[it.q.correct_index]}`,
+          `Current explanation: ${it.q.explanation}`,
+          `Reviewer note: ${it.note}`,
+        ].join("\n"),
+      )
+      .join("\n\n");
+    const reply = await callJson(transport, RewriteOut, {
+      model: config.models.generate,
+      prompt: fill(loadPrompt("explain-fix").text, {
+        attempt: config.attempt,
+        applicability_block: paperConfig(paper).applicability,
+        items: text,
+      }),
+      docs: [],
+    });
+    for (const r of reply.results)
+      if (r.item >= 1 && r.item <= chunk.length && !out[i + r.item - 1])
+        out[i + r.item - 1] = r.explanation;
+  }
+  return out;
+}
+
 /** One regeneration: G1 for the same slot and key letter, with the failure note appended. */
 async function regenerate(
   ctx: Ctx,
@@ -111,6 +209,7 @@ async function regenerate(
     difficulty: q.difficulty,
     kind: q.kind,
     ...(q.section ? { section: q.section } : {}),
+    examinable_detail: concept?.examinable_detail ?? false,
     key: LETTERS[q.correct_index]!,
   };
   const task = scenario
@@ -135,13 +234,15 @@ async function regenerate(
 export async function check(ctx: Ctx, batchId: string) {
   const batch = readJson(ctx.paths.batch(batchId), Batch);
   const paper = batch.paper;
-  const topicCodes = new Set(
-    readJson(ctx.paths.taxonomy(paper), Taxonomy).topics.map((t) => t.code),
-  );
+  const taxonomy = readJson(ctx.paths.taxonomy(paper), Taxonomy);
+  const topicCodes = new Set(taxonomy.topics.map((t) => t.code));
   const state: CheckFile = readCheck(ctx, batchId) ?? { batch_id: batchId, items: {} };
   const want = paperConfig(paper).applicable;
   const rangeOk = batch.applicable_from === want.from && batch.applicable_to === want.to;
-  const items = itemsOf(batch);
+  const items = itemsOf(batch).map((it) => ({
+    ...it,
+    outline: chapterOutline(taxonomy, it.q.topic_code),
+  }));
   const pool = earlierPool(ctx, paper, batchId);
   for (const { q } of items) {
     const done = state.items[q.local_id];
@@ -173,7 +274,7 @@ export async function check(ctx: Ctx, batchId: string) {
     const verdicts = await verifyMany(
       ctx.transport(),
       paper,
-      toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario })),
+      toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario, outline: c.it.outline })),
     );
     for (const { it, rules } of checked) {
       const id = it.q.local_id;
@@ -229,8 +330,67 @@ export async function check(ctx: Ctx, batchId: string) {
     }
     round = next;
   }
+  await explanationPass(ctx, paper, batchId, items, state);
   writeReport(ctx, batch, state);
   console.log(`Report: ${ctx.paths.report(batchId)}`);
+}
+
+/**
+ * V2 on every kept question not yet checked: a flagged explanation is rewritten once (explanation only)
+ * and checked again; if it is still flagged, or the rewrite fails, the question is held for the reviewer.
+ */
+async function explanationPass(
+  ctx: Ctx,
+  paper: PaperCode,
+  batchId: string,
+  items: readonly Item[],
+  state: CheckFile,
+) {
+  const kept = items
+    .filter(({ q }) => {
+      const s = state.items[q.local_id];
+      return s && s.status !== "dropped" && !s.explanation;
+    })
+    .map((it) => ({ ...it, q: finalQuestion(it.q, state) }));
+  if (!kept.length) return;
+  console.log(
+    `V2: ${kept.length} explanations (${Math.ceil(kept.length / config.explainPerCall)} calls)`,
+  );
+  const first = await checkExplanations(ctx.transport(), paper, kept);
+  const flagged = kept.flatMap((it, i) =>
+    first[i] && !first[i].ok ? [{ ...it, note: first[i].note ?? "" }] : [],
+  );
+  const texts = flagged.length ? await rewriteExplanations(ctx.transport(), paper, flagged) : [];
+  const fixed = flagged.flatMap((it, i) =>
+    texts[i] ? [{ ...it, q: { ...it.q, explanation: texts[i] } }] : [],
+  );
+  const again = fixed.length ? await checkExplanations(ctx.transport(), paper, fixed) : [];
+  for (const [i, it] of kept.entries()) {
+    const v = first[i];
+    const id = it.q.local_id;
+    if (!v) {
+      console.log(`  ${id}: no explanation verdict; checked on the next run`);
+      continue;
+    }
+    const s = state.items[id]!;
+    if (v.ok) {
+      s.explanation = { ok: true, note: null, rewritten: false };
+      continue;
+    }
+    const fi = fixed.findIndex((f) => f.q.local_id === id);
+    if (fi >= 0 && again[fi]?.ok) {
+      s.replacement = fixed[fi]!.q;
+      s.explanation = { ok: true, note: v.note, rewritten: true };
+      console.log(`  ${id} explanation rewritten: ${v.note}`);
+    } else {
+      const note = (fi >= 0 ? again[fi]?.note : null) ?? v.note;
+      s.status = "held";
+      s.explanation = { ok: false, note, rewritten: fi >= 0 };
+      s.reason = `explanation flagged: ${note}`;
+      console.log(`  ${id} held: explanation flagged: ${note}`);
+    }
+  }
+  writeJson(ctx.paths.check(batchId), state);
 }
 
 export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
@@ -244,7 +404,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
   const lines = [
     `# Check report ${batch.batch_id}`,
     "",
-    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), verifier ${config.models.verify} (${loadPrompt("verify").version}). Report written ${new Date().toISOString()}.`,
+    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), verifier ${config.models.verify} (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
     "",
     "| Total | Passed | Held | Dropped | Regenerated | Not checked yet | Skipped by generator |",
     "|---|---|---|---|---|---|---|",
@@ -270,6 +430,9 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
       "",
       `Verifier working: ${e.s!.verifier?.working ?? ""}`,
       "",
+      ...(e.s!.explanation && !e.s!.explanation.ok
+        ? [`Explanation check: ${e.s!.explanation.note ?? ""}`, ""]
+        : []),
     );
   }
   lines.push(
@@ -291,7 +454,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
       .filter((e) => e.s?.status === "passed")
       .map(
         (e) =>
-          `- ${e.q.local_id} (${e.q.topic_code}, ${e.q.marks}m, ${e.q.difficulty}, ${e.q.kind})${e.s!.regenerated ? " regenerated" : ""}`,
+          `- ${e.q.local_id} (${e.q.topic_code}, ${e.q.marks}m, ${e.q.difficulty}, ${e.q.kind})${e.s!.regenerated ? " regenerated" : ""}${e.s!.explanation?.rewritten ? " explanation rewritten" : ""}`,
       ),
     "",
   );
@@ -307,4 +470,23 @@ export function approve(ctx: Ctx, batchId: string, ids: string[]) {
   writeJson(ctx.paths.check(batchId), state);
   writeReport(ctx, readJson(ctx.paths.batch(batchId), Batch), state);
   console.log(`Approved ${ids.length}: ${ids.join(", ")}`);
+}
+
+/** Drops questions the reviewer rejects (they never reach Supabase or a mock). */
+export function retireItems(state: CheckFile, ids: string[], reason: string): CheckFile {
+  const missing = ids.filter((id) => !state.items[id]);
+  if (missing.length) throw new Error(`not in ${state.batch_id}: ${missing.join(", ")}`);
+  for (const id of ids) {
+    state.items[id]!.status = "dropped";
+    state.items[id]!.reason = `retired by reviewer: ${reason}`;
+  }
+  return state;
+}
+
+export function retire(ctx: Ctx, batchId: string, ids: string[], reason: string) {
+  const state = readCheck(ctx, batchId);
+  if (!state) throw new Error(`no check results for ${batchId}; run check first`);
+  writeJson(ctx.paths.check(batchId), retireItems(state, ids, reason));
+  writeReport(ctx, readJson(ctx.paths.batch(batchId), Batch), state);
+  console.log(`Retired ${ids.length}: ${ids.join(", ")}`);
 }

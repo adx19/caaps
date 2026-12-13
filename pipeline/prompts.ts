@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-export type PromptName = "taxonomy" | "tag" | "concepts" | "gen" | "verify" | "regen-note";
+export type PromptName =
+  | "taxonomy"
+  | "tag"
+  | "concepts"
+  | "gen"
+  | "verify"
+  | "regen-note"
+  | "explain"
+  | "explain-fix";
 
 /** Loads pipeline/prompts/<name>.md: a `prompt_version` header between --- lines, then the prompt text. */
 export function loadPrompt(name: PromptName) {
