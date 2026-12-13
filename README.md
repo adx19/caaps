@@ -121,6 +121,16 @@ When the attempt's question papers, the next attempt's MTP and RTP, statutory up
 
 Students report a question from the review after a mock (one report per student per question). A question whose reports reach the hide threshold (default 1) is hidden from new attempts: a named mock holding it is paused (shown on the paper page, skipped by random mock), while attempts already open carry on. Change the threshold in the Supabase SQL editor with `update private.settings set value = '2' where key = 'hide_threshold';`. A question stops being hidden once its status is set to `approved` (checked and fine) or `retired` (everyone gets its marks). Reports are in `public.question_reports`.
 
+### Handling reports
+
+Both commands use `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY` from `.env`, so they act on the project those name.
+
+- `pnpm reports` lists every unreviewed question with reports: its id (for example `P2-B001-Q003`), paper, how many reports and of which reason, the notes, and the named mocks it is pausing.
+- `pnpm review --id P2-B001-Q003 --approve` keeps the question: it is shown again in new attempts and its mocks unpause.
+- `pnpm review --id P2-B001-Q003 --retire` withdraws it: everyone gets its marks, submitted attempts holding it are re-scored, and its mocks unpause. A retired question stays retired.
+
+Fix the cause in the content too (the concept list or the batch), so the next generation run does not repeat it.
+
 ### Free tier
 
 Supabase free projects pause after a week without activity; open the dashboard and restore the project if the site stops loading data.
