@@ -112,3 +112,7 @@ When the attempt's question papers, the next attempt's MTP and RTP, statutory up
 Supabase free projects pause after a week without activity; open the dashboard and restore the project if the site stops loading data.
 
 Gemini free-tier limits are per Google Cloud project and reset at midnight Pacific time (13:30 IST). Daily request limits are small, so a full paper can take several days of runs; every command resumes where it stopped. Each job has its own model (`models` in `pipeline/config.ts`), and each model has its own daily quota. Put each model's daily limit from your AI Studio rate-limit page in `rpd`; commands stop before going over it. `pnpm quota` shows today's requests per model and what is left. G1 writes up to 10 standalone questions or 2 case sets per call, and V1 checks up to 8 questions per call, each judged on its own.
+
+## Credits
+
+Fonts: Young Serif, Literata and Courier Prime, from Google Fonts under the SIL Open Font License 1.1 (loaded with `next/font`).
