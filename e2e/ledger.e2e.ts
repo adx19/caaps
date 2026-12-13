@@ -41,4 +41,20 @@ test("a new student's ledger is empty, then shows the mock they took", async ({
   await expect(main).toContainText("Answer at least 3 questions in a chapter");
   await main.getByRole("link", { name: /P5 Mock 1/ }).click();
   await page.waitForURL(`/results/${id}`);
+
+  // Nothing scrolls sideways on the narrowest phone, tables included.
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const url of [
+    "/",
+    "/papers",
+    `/papers/${PAPER}`,
+    "/ledger",
+    "/results",
+    `/results/${id}`,
+    "/privacy",
+  ]) {
+    await page.goto(url);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow, url).toBeLessThanOrEqual(0);
+  }
 });
