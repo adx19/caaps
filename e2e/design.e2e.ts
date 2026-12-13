@@ -156,3 +156,26 @@ test("each page carries its one faint motif, and mock pages carry none", async (
   await expect(motif).toHaveAttribute("data-motif", "t-account");
   await expectMotif("/results", "t-account");
 });
+
+test("the home page background can be paused, and the choice is remembered", async ({ page }) => {
+  await page.goto("/");
+  const floating = page.locator("[data-motif] .float").first();
+  const footer = page.getByRole("contentinfo");
+  await expect(floating).not.toHaveCSS("animation-name", "none");
+  await footer.getByRole("button", { name: "Pause background" }).click();
+  await expect(floating).toHaveCSS("animation-name", "none");
+  await page.reload();
+  await expect(floating).toHaveCSS("animation-name", "none");
+  await footer.getByRole("button", { name: "Play background" }).click();
+  await expect(floating).not.toHaveCSS("animation-name", "none");
+  await page.goto("/papers");
+  await expect(page.getByRole("button", { name: /background$/ })).toHaveCount(0);
+});
+
+test("under reduced motion the background starts paused", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(
+    page.getByRole("contentinfo").getByRole("button", { name: "Play background" }),
+  ).toBeVisible();
+});

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { siteUrl } from "../lib/site.ts";
 import { supabaseServer } from "../lib/supabase/server.ts";
 import { signInWithGoogle, signOut } from "./auth/actions.ts";
+import { BackgroundToggle } from "./background-toggle.tsx";
 import "./globals.css";
 
 const youngSerif = Young_Serif({
@@ -77,6 +78,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <p>
             <Link href="/privacy">Privacy policy</Link>
           </p>
+          <BackgroundToggle />
         </footer>
       </body>
     </html>

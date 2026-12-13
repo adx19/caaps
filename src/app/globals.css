@@ -225,10 +225,20 @@ main {
 }
 
 /* Home page only: the balance sheet drifts slowly (26, 30, 34 s loops); never on other pages, off with reduced motion. */
+/* The footer toggle sets data-background on <html>; under reduced motion it moves only if asked to. */
+.motif .float {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .motif .float {
-    transform-box: fill-box;
-    transform-origin: center;
+  html:not([data-background="paused"]) .motif .float {
+    animation: motif-float var(--float-time) ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-background="playing"] .motif .float {
     animation: motif-float var(--float-time) ease-in-out infinite;
   }
 }
