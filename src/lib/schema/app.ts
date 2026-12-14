@@ -45,6 +45,13 @@ export const ReviewKeyRow = z.object({
   correct_index: z.number().int().min(0).max(3),
   explanation: z.string(),
 });
+/** Practice: the key and explanation of one answered question (answer_practice, practice_review). */
+export const PracticeKeyRow = z.object({
+  chosen: z.number().int().min(0).max(3),
+  correct_index: z.number().int().min(0).max(3),
+  explanation: z.string(),
+});
+export type PracticeKeyRow = z.infer<typeof PracticeKeyRow>;
 export const TopicTitleRow = z.object({ code: z.string(), title: z.string() });
 
 /** "Report this question" form, checked in the server action. */

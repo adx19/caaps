@@ -27,6 +27,8 @@ export default async function Result({ params }: { params: Promise<{ id: string 
   const { data } = await supabase.from("attempts").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   let a = AttemptRow.parse(data);
+  // Practice is never scored, so it has no result page.
+  if (!a.mock_id) notFound();
   // Past the deadline but pg_cron has not run yet (it runs every minute): submit now.
   if (!a.submitted_at && a.deadline_at && Date.parse(a.deadline_at) <= Date.now()) {
     await supabase.rpc("submit_attempt", { p_attempt: id });

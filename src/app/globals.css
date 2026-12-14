@@ -878,6 +878,27 @@ fieldset:disabled .option:hover {
   border-left-color: var(--color-coral);
 }
 
+/* Practice: one column like the mock runner without its navigator. After an answer the key gets a
+   green border and a wrong choice a coral one, with no fill, so the green "chosen" tint never reads as right. */
+.practice {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 52rem;
+}
+
+.practice .runner-bar {
+  flex-wrap: wrap;
+}
+
+.practice .option.option-key {
+  border-color: var(--color-green);
+}
+
+.practice .option.option-wrong {
+  border-color: var(--color-coral);
+  background: none;
+}
+
 .field {
   display: grid;
   gap: var(--space-1);

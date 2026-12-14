@@ -14,7 +14,7 @@ export async function reportQuestion(attemptId: string, position: number, form: 
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("report_question", {
     p_attempt: id,
-    p_position: z.number().int().min(1).max(23).parse(position),
+    p_position: z.number().int().min(1).max(50).parse(position),
     p_reason: input.reason,
     p_note: input.note ?? null,
   });

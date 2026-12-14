@@ -18,6 +18,7 @@ export default async function Attempt({ params }: { params: Promise<{ id: string
   const { data: a } = await supabase.from("attempts").select("*").eq("id", id).maybeSingle();
   if (!a) notFound();
   const attempt = AttemptRow.parse(a);
+  if (!attempt.mock_id) redirect(`/practice/${id}`);
   if (attempt.submitted_at || !attempt.deadline_at || Date.parse(attempt.deadline_at) <= Date.now())
     redirect(`/results/${id}`);
 

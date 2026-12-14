@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import * as z from "zod";
 import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
-import { startMock, startRandomMock } from "./actions.ts";
+import { startMock, startPractice, startRandomMock } from "./actions.ts";
 import { Motif } from "../../motif.tsx";
 import { SignInPrompt } from "../../sign-in-prompt.tsx";
 
@@ -29,10 +29,10 @@ export default async function Paper({
   searchParams,
 }: {
   params: Promise<{ paper: string }>;
-  searchParams: Promise<{ random?: string }>;
+  searchParams: Promise<{ random?: string; practice?: string }>;
 }) {
   const { paper } = await params;
-  const { random } = await searchParams;
+  const { random, practice } = await searchParams;
   const supabase = await supabaseServer();
   const { data: claims } = await supabase.auth.getClaims();
   const { data: p } = await supabase
@@ -117,6 +117,21 @@ export default async function Paper({
         </>
       ) : (
         <p>Mocks for this paper are being prepared.</p>
+      )}
+      <h2>Practice</h2>
+      <p>
+        Questions one at a time, with the key and explanation after each answer. No time limit. Not
+        counted in your CAAPS score or Your ledger.
+      </p>
+      <form action={startPractice.bind(null, paper)} className="q-actions">
+        {[10, 25, 50].map((n) => (
+          <button key={n} type="submit" name="count" value={n} className="button button-quiet">
+            Practise {n} questions
+          </button>
+        ))}
+      </form>
+      {practice === "none" && (
+        <p role="status">Practice questions for this paper are being prepared.</p>
       )}
       <p>
         <Link href="/papers">All papers</Link>
