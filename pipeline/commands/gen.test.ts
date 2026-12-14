@@ -135,6 +135,54 @@ describe("planSlots", () => {
     );
   });
 
+  const twos = (p: { slots: { marks: number }[] }) => p.slots.filter((s) => s.marks === 2).length;
+  const planFor = (seed: number, standalone: number, pool?: { one: number; two: number }) =>
+    planSlots({
+      blueprint: blueprint(0.4),
+      taxonomy,
+      concepts,
+      used: new Set(),
+      standalone,
+      cases: 0,
+      r: rng(seed),
+      ...(pool ? { pool } : {}),
+    });
+
+  it("plans exactly the mock ratio, 7 two-mark slots per 23, for an empty pool", () => {
+    fc.assert(
+      fc.property(fc.integer(), (seed) => {
+        expect(twos(planFor(seed, 21))).toBe(7);
+        expect(twos(planFor(seed, 10))).toBe(4);
+      }),
+    );
+  });
+
+  it("tops up two-mark slots when the pool is short of them for its next mock", () => {
+    // Pool 20x1 + 5x2; after 12 more the pool should hold ceil(7 * 37 / 23) = 12 two-mark.
+    expect(twos(planFor(1, 12, { one: 20, two: 5 }))).toBe(7);
+  });
+
+  it("tops up one-mark slots when the pool already has enough two-mark", () => {
+    expect(twos(planFor(1, 10, { one: 2, two: 30 }))).toBe(0);
+  });
+
+  it("leaves the pool plus the batch at least 7 two-mark per 23 whenever the batch can reach it", () => {
+    fc.assert(
+      fc.property(
+        fc.integer(),
+        fc.integer({ min: 0, max: 60 }),
+        fc.integer({ min: 0, max: 30 }),
+        fc.integer({ min: 1, max: 21 }),
+        (seed, one, two, n) => {
+          const t = twos(planFor(seed, n, { one, two }));
+          const after = one + two + n;
+          const want = Math.ceil((7 * after) / 23);
+          expect(two + t).toBe(Math.min(Math.max(want, two), two + n));
+        },
+      ),
+    );
+  });
+
   it("tells G1 which concepts make a rule, form or circular number examinable", () => {
     const slots = Array.from({ length: 40 }, (_, seed) => plan(seed).slots).flat();
     expect(slots.find((s) => s.concept_id === "X1")?.examinable_detail).toBe(true);

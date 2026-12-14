@@ -16,13 +16,14 @@ import { config, paperConfig } from "../config.ts";
 import { callJson } from "../gemini.ts";
 import { balancedKeys, LETTERS } from "../lib/keys.ts";
 import { topicRange } from "../lib/mocks.ts";
-import { rng } from "../lib/rng.ts";
+import { rng, shuffle } from "../lib/rng.ts";
 import { GenOut, type QOut } from "../model-schemas.ts";
 import { logConceptIssue } from "../lib/concept-issues.ts";
 import { modelsFor } from "../models.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, list, readJson, writeJson } from "../store.ts";
 import type { Ctx } from "./context.ts";
+import { poolUnits } from "./mocks.ts";
 import { readTags } from "./read.ts";
 
 export const Slot = z.object({
@@ -94,7 +95,8 @@ type PoolEntry = {
  * Chooses topics, concepts, marks, difficulty, kind and balanced key letters for one batch.
  * A chapter's unused concepts all go before any used one is reused. A case stays inside one
  * chapter and shrinks to what that chapter has left and to its topic limit in a named mock (never below 3);
- * missing case slots become standalone.
+ * missing case slots become standalone. Two-mark slots bring the passed pool (`pool`, questions not yet in a
+ * named mock) plus this batch to at least 7 per 23, the mock ratio; when the pool already has enough, the batch tops up 1-mark.
  */
 export function planSlots(input: {
   blueprint: Blueprint;
@@ -106,6 +108,8 @@ export function planSlots(input: {
   r: () => number;
   /** Sources a monetary or numeric limit must come from to count as current (P2: the attempt's RTP). */
   thresholdSources?: readonly string[];
+  /** Passed questions of the paper not yet in a named mock, by marks. */
+  pool?: { one: number; two: number };
 }): Omit<Plan, "batch_id" | "paper"> {
   const { blueprint: b, r, thresholdSources } = input;
   const sectionOf = (code: string) =>
@@ -181,11 +185,21 @@ export function planSlots(input: {
     const twos = Math.max(1, Math.round((size * 7) / 23));
     caseSlots.push(Array.from({ length: size }, (_, j) => takeSlot(ch, j < twos ? 2 : 1)));
   }
+  const n = input.standalone + leftover;
+  const pool = input.pool ?? { one: 0, two: 0 };
+  const total = slots.length + n;
+  const wantTwos = Math.ceil((7 * (pool.one + pool.two + total)) / 23) - pool.two;
+  const caseTwos = slots.filter((s) => s.marks === 2).length;
+  const singleTwos = Math.min(n, Math.max(0, wantTwos - caseTwos));
+  const marks = shuffle(
+    Array.from({ length: n }, (_, i) => (i < singleTwos ? 2 : 1) as 1 | 2),
+    r,
+  );
   const singles: number[] = [];
-  for (let i = 0; i < input.standalone + leftover; i++) {
+  for (const m of marks) {
     const ch = pickChapter(() => true);
     if (!ch) throw new Error("no concepts left for standalone questions");
-    singles.push(takeSlot(ch, r() < 7 / 23 ? 2 : 1));
+    singles.push(takeSlot(ch, m));
   }
   const groups = groupCalls((i) => slots[i]!.section, singles, caseSlots);
   const keys = balancedKeys(slots.length, r);
@@ -311,6 +325,14 @@ function taskText(slotsOf: (ids: readonly number[]) => Slot[], group: Plan["grou
     : `${group.cases.length} separate case scenarios, returned in this order: ${parts.join("; ")}`;
 }
 
+/** Passed questions of the paper that a new named mock could still use, by marks. */
+function poolMarks(ctx: Ctx, paper: PaperCode) {
+  const qs = poolUnits(ctx, paper).units.flatMap((u) => u.questions);
+  const two = qs.filter((q) => q.marks === 2).length;
+  console.log(`${paper} pool for the next mocks: ${qs.length - two}x1 + ${two}x2`);
+  return { one: qs.length - two, two };
+}
+
 export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases: number) {
   const workRoot = path.dirname(ctx.paths.genWork("x"));
   const done = new Set(paperBatchIds(ctx, paper));
@@ -333,6 +355,7 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
         concepts: loadConcepts(ctx, paper),
         used: usedConcepts(ctx, paper),
         thresholdSources: paperConfig(paper).thresholdSources,
+        pool: poolMarks(ctx, paper),
         standalone,
         cases,
         r: rng(Date.now()),

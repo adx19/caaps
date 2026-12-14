@@ -8,9 +8,8 @@ import { finalQuestion, readCheck } from "./check.ts";
 import type { Ctx } from "./context.ts";
 import { paperBatchIds } from "./gen.ts";
 
-/** Builds named mocks from passed questions; a case is used whole, and only if at least 3 of its questions passed. */
-export function mocks(ctx: Ctx, paper: PaperCode, count: number) {
-  const blueprint = readJson(ctx.paths.blueprint(paper), Blueprint);
+/** Passed questions not yet in a named mock; a case counts whole, and only if at least 3 of its questions passed. */
+export function poolUnits(ctx: Ctx, paper: PaperCode) {
   const dir = ctx.paths.mocksDir(paper);
   const existing = list(dir, /^mock-\d{2}\.json$/).map((f) => readJson(path.join(dir, f), Mock));
   const taken = new Set(existing.flatMap((m) => m.items.map((i) => i.question_id)));
@@ -40,6 +39,14 @@ export function mocks(ctx: Ctx, paper: PaperCode, count: number) {
       if (passed(q.local_id))
         units.push({ id: q.local_id, is_case: false, questions: [toPool(q)] });
   }
+  return { units, notes, existing };
+}
+
+/** Builds named mocks from the passed pool; a case is used whole. */
+export function mocks(ctx: Ctx, paper: PaperCode, count: number) {
+  const blueprint = readJson(ctx.paths.blueprint(paper), Blueprint);
+  const dir = ctx.paths.mocksDir(paper);
+  const { units, notes, existing } = poolUnits(ctx, paper);
   const pooled = units.reduce((s, u) => s + u.questions.length, 0);
   console.log(
     `${paper}: ${pooled} passed questions not yet in a named mock (${units.filter((u) => u.is_case).length} cases); ${existing.length} named mocks exist`,
