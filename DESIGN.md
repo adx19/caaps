@@ -131,6 +131,8 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 - Papers list: h1, then a ledger-row list of the three Group I papers.
 - Paper page: h1 paper name, one line of rules ("Each mock: 23 questions, 30 marks, 54 minutes. No negative marking."), "Start a random mock" button, then ledger rows of named mocks (name, status, Start/Resume).
 - Mock runner: sticky bar (timer, saved state, navigator toggle on phones, Submit) over the question column; navigator to the right on laptops.
+- Paper page, under the mocks: "Practice" heading, one line on how it works, three quiet buttons (Practise 10, 25 or 50 questions).
+- Practice (`/practice/[id]`): h1 "<paper> practice", the runner bar (stopwatch counting up, answered, correct, Finish practice) over one question column (max `52rem`), no navigator, no motif, nothing moves. After an answer: options lock, the key gets a green border and "Key" tag, a wrong choice a coral border and "Your answer" tag (no fill), Correct or Wrong as an outcome line, the explanation, then "Report this question". A reload resumes at the first unanswered question. "Practice set done" shows answered, correct and time used; nothing is saved to the score or Your ledger.
 - Results: CAAPS score with double rule under it, %, time used, then topic accuracy rows (v1 block 5).
 
 ### Spacing System
