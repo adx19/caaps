@@ -14,7 +14,8 @@ select results_eq($$ select ready from public.paper_mock_counts where paper = 'P
   'signed-out visitors see how many live mocks a paper has');
 select is((select count(*)::int from public.mocks), 0, 'but still cannot read the mocks themselves');
 reset role;
-insert into public.papers (code, name, group_no) values ('P4', 'Empty paper', 2);
+-- P4 may already be seeded by the browser tests (practice only, no mocks).
+insert into public.papers (code, name, group_no) values ('P4', 'Empty paper', 2) on conflict (code) do nothing;
 set local role authenticated;
 select results_eq($$ select ready from public.paper_mock_counts where paper = 'P4' $$, $$ values (0) $$,
   'a paper with no mocks shows 0');

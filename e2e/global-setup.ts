@@ -10,6 +10,10 @@ const CASE_ID = "e2e00000-0000-4000-8000-000000000200";
 const qid = (n: number) => `e2e00000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 /** Positions 21 to 23 of mock 1 share one case. */
 export const CASE_POSITIONS = [21, 22, 23];
+/** Paper P4 is practice only: no mocks, so a report filed in a practice test never pauses a P5 mock. */
+export const PRACTICE_PAPER = "P4";
+const PRACTICE_CASE_ID = "e2e00000-0000-4000-8000-000000000201";
+const pqid = (n: number) => `e2e00000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
 
 export default async function globalSetup() {
   const stack = localStack();
@@ -85,6 +89,47 @@ export default async function globalSetup() {
           question_id: qid(m * 23 + i + 1),
         })),
       ),
+    ),
+  );
+
+  // Practice paper: 18 questions; 1-3 share a case. Question n has key (n-1) % 4.
+  await ok(
+    db.from("papers").upsert({ code: PRACTICE_PAPER, name: "Practice test paper", group_no: 2 }),
+  );
+  await ok(
+    db.from("topics").upsert({
+      code: `${PRACTICE_PAPER}.C01`,
+      paper: PRACTICE_PAPER,
+      title: "Practice topic",
+      edition: "July, 2024",
+    }),
+  );
+  await ok(
+    db.from("cases").upsert({
+      id: PRACTICE_CASE_ID,
+      local_id: "P4-E2E-C1",
+      paper: PRACTICE_PAPER,
+      scenario: "Practice case scenario.",
+    }),
+  );
+  await ok(
+    db.from("questions").upsert(
+      Array.from({ length: 18 }, (_, i) => ({
+        id: pqid(i + 1),
+        local_id: `P4-E2E-Q${i + 1}`,
+        paper: PRACTICE_PAPER,
+        case_id: i < 3 ? PRACTICE_CASE_ID : null,
+        topic_code: `${PRACTICE_PAPER}.C01`,
+        concept: "test",
+        stem: `Practice question ${i + 1}?`,
+        options: ["Option one", "Option two", "Option three", "Option four"],
+        correct_index: i % 4,
+        explanation: `Practice explanation ${i + 1}.`,
+        marks: 1,
+        difficulty: "easy",
+        kind: "concept",
+        applicable_from: "JAN-2027",
+      })),
     ),
   );
 }
