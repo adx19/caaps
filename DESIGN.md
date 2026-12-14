@@ -20,7 +20,10 @@ Source: the locked design direction in the project scope (5 Dec 2026) and the to
 | `--color-green` (Ledger green)  | `#2E6B52` | Actions (buttons, links), selected option, answered question, correct answer, CAAPS score |
 | `--color-brass` (Brass)         | `#B7862F` | Timer in the last 5 minutes, marked for review, "Unreviewed" badge border, highlights     |
 | `--color-pencil` (Audit pencil) | `#B5534A` | Margin line and audit ticks in motifs only. Never for UI state                            |
-| `--color-coral` (Soft coral)    | `#C96F5B` | Wrong answer on results. Never an alarm red                                               |
+| `--color-coral` (Soft coral)    | `#C96F5B` | Outcome line beside "Wrong". Never an alarm red                                           |
+| `--color-wrong` (Deep coral)    | `#984A38` | Wrong choice: 2px border, cross and "Your answer: wrong". Coral darkened for sunlight     |
+| `--color-wrong-fill`            | `#F8E6E1` | Light coral fill of a wrong choice                                                        |
+| `--color-key-fill`              | `#E3EFE8` | Light green fill of the key                                                               |
 | `--color-night` (Night ledger)  | `#141C2B` | Dark theme background (v2 only)                                                           |
 | Surface white                   | `#FFFFFF` | Case box and navigator cells (raised from paper)                                          |
 
@@ -31,6 +34,7 @@ Contrast on `--color-paper` (WCAG 2.2):
 - Pencil: about 4.6:1. Just passes for text, but it is reserved for motifs.
 - Brass: about 3.0:1. Large text (24px and up) and non-text marks only. Never small brass text.
 - Coral: about 3.3:1. Borders, ticks and icons only; the text next to it stays ink.
+- Answer marks (checked by `src/lib/marks.test.ts`): green on paper 5.9:1 and on its fill 5.3:1; deep coral on paper 5.8:1 and on its fill 5.2:1; ink on either fill over 11:1. All pass AA for text and 3:1 for borders and icons, with room for bright sunlight.
 - Rule: about 1.2:1. Decoration only. Never the only border that shows where a control is.
 
 Colour is never the only signal: correct/wrong also carry a word or tick, answered/marked also carry a shape or label.
@@ -120,7 +124,7 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
   - Last 5 minutes: brass. Never flashes, never animates.
   - At 0: shows `00:00` and the mock submits itself.
 - Save state: "Not saved yet: check your connection..." in ink with `role="alert"`, shown only after 3 failed tries.
-- Results: correct = green tick and the word "Correct"; wrong = coral tick and the word "Wrong"; unanswered = ink "Not answered".
+- Answer marks (results review and practice, one component `answer-marks.tsx`): the key row gets a `2px solid` green border, `--color-key-fill`, a green tick and a "Correct" tag (plus a "Your answer" tag if chosen); a wrong choice gets a `2px solid` `--color-wrong` border, `--color-wrong-fill`, a cross and a "Your answer: wrong" tag. Tags are white with a coloured border and text, 0.875rem, at the row's right end (they wrap under the option on a phone). Other options stay `1px` rows with no mark. Under the options the outcome line says "Correct", "Wrong" or "Not answered".
 
 ## 5. Layout Principles
 
@@ -132,7 +136,7 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 - Paper page: h1 paper name, one line of rules ("Each mock: 23 questions, 30 marks, 54 minutes. No negative marking."), "Start a random mock" button, then ledger rows of named mocks (name, status, Start/Resume).
 - Mock runner: sticky bar (timer, saved state, navigator toggle on phones, Submit) over the question column; navigator to the right on laptops.
 - Paper page, under the mocks: "Practice" heading, one line on how it works, three quiet buttons (Practise 10, 25 or 50 questions).
-- Practice (`/practice/[id]`): h1 "<paper> practice", the runner bar (stopwatch counting up, answered, correct, Finish practice) over one question column (max `52rem`), no navigator, no motif, nothing moves. After an answer: options lock, the key gets a green border and "Key" tag, a wrong choice a coral border and "Your answer" tag (no fill), Correct or Wrong as an outcome line, the explanation, then "Report this question". A reload resumes at the first unanswered question. "Practice set done" shows answered, correct and time used; nothing is saved to the score or Your ledger.
+- Practice (`/practice/[id]`): h1 "<paper> practice", the runner bar (stopwatch counting up, answered, correct, Finish practice) over one question column (max `52rem`), no navigator, no motif, nothing moves. After an answer: options lock, the key and a wrong choice get the answer marks (section 4), Correct or Wrong as an outcome line, the explanation, then "Report this question". A reload resumes at the first unanswered question. "Practice set done" shows answered, correct and time used; nothing is saved to the score or Your ledger.
 - Results: CAAPS score with double rule under it, %, time used, then topic accuracy rows (v1 block 5).
 
 ### Spacing System
@@ -191,7 +195,7 @@ No drop shadows, no blur, no gradients. Depth comes from rules and white surface
 - No cream background, no italic accent words in headings, no "01/02/03" section labels, no monospace labels for words, no pill buttons.
 - No red, no flashing, no countdown animation, no motion during a mock.
 - No pass/fail labels, no crowd stats.
-- No brass or coral text below 24px.
+- No brass or base coral text below 24px. Small wrong-answer words use deep coral `--color-wrong` only.
 - No cards inside cards, no shadows.
 
 ## 8. Responsive Behavior
@@ -206,6 +210,6 @@ No drop shadows, no blur, no gradients. Depth comes from rules and white surface
 
 - Primary colours: paper `#F6F8F5`, ink `#1C2B45`, green `#2E6B52`, brass `#B7862F`, rule `#D6E3DC`.
 - Type: Young Serif headings and score, Literata for all words, Courier Prime for numbers only.
-- Components: ledger rows not cards; 4px radius; green primary button; brass for attention; coral only for wrong answers on results.
+- Components: ledger rows not cards; 4px radius; green primary button; brass for attention; coral only for wrong answers on results and practice.
 - Structure: header, single 70ch column, footer with double rule; runner widens to 72rem with a right navigator above 900px.
 - Short brief: "Ledger paper background, navy ink, ruled lines, green actions, brass timer at the end, serif headings, typewriter figures, one faint CA object behind the page, calm and still."
