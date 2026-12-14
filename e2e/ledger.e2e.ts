@@ -39,7 +39,7 @@ test("a new student's ledger is empty, then shows the mock they took", async ({
   await expect(main.getByRole("table", { name: `${PAPER} scores` })).toContainText("1 / 30");
   await expect(main).toContainText("Current streak: 1 day");
   await expect(main).toContainText("Answer at least 3 questions in a chapter");
-  await main.getByRole("link", { name: /P5 Mock 1/ }).click();
+  await main.getByRole("link", { name: /X5 Mock 1/ }).click();
   await page.waitForURL(`/results/${id}`);
 
   // Nothing scrolls sideways on the narrowest phone, tables included.

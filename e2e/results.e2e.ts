@@ -52,7 +52,7 @@ test("a report is sent once and pauses the mock for new attempts", async ({
   signInStudent,
 }) => {
   // Student one takes mock 2 (its questions are its own) and reports question 24.
-  const id = await startMock(page, "P5 Mock 2");
+  const id = await startMock(page, "X5 Mock 2");
   await submitMock(page, id);
   const q = reviewOf(page, 24);
   await q.getByText("Report this question").click();
@@ -74,9 +74,9 @@ test("a report is sent once and pauses the mock for new attempts", async ({
   await signInStudent(other);
   const page2 = await other.newPage();
   await page2.goto(`/papers/${PAPER}`);
-  await expect(mockRow(page2, "P5 Mock 2")).toContainText("Paused");
-  await expect(mockRow(page2, "P5 Mock 2").getByRole("button", { name: "Start" })).toHaveCount(0);
-  const id2 = await startMock(page2, "P5 Mock 1");
+  await expect(mockRow(page2, "X5 Mock 2")).toContainText("Paused");
+  await expect(mockRow(page2, "X5 Mock 2").getByRole("button", { name: "Start" })).toHaveCount(0);
+  const id2 = await startMock(page2, "X5 Mock 1");
   await submitMock(page2, id2);
   await page2.goto(`/papers/${PAPER}`);
   await page2.getByRole("button", { name: "Start a random mock" }).click();

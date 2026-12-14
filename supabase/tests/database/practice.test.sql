@@ -2,20 +2,20 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
 
--- Fixture (as postgres): paper P6 with one case of 3 questions and 9 standalone questions
+-- Fixture (as postgres): paper X6 with one case of 3 questions and 9 standalone questions
 -- (one retired, one hidden by a report), so 10 usable questions in 8 units.
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 's1@example.com'),
   ('22222222-2222-2222-2222-222222222222', 's2@example.com');
-insert into public.papers (code, name, group_no) values ('P6', 'Test paper', 2);
-insert into public.topics (code, paper, title, edition) values ('P6.C01', 'P6', 'Preliminary', 'July, 2024');
+insert into public.papers (code, name, group_no) values ('X6', 'Test paper', 2);
+insert into public.topics (code, paper, title, edition) values ('X6.C01', 'X6', 'Preliminary', 'July, 2024');
 insert into public.cases (id, local_id, paper, scenario)
-  values ('c0000000-0000-0000-0000-000000000001', 'P6-T-C1', 'P6', 'A case.');
+  values ('c0000000-0000-0000-0000-000000000001', 'X6-T-C1', 'X6', 'A case.');
 insert into public.questions
   (id, local_id, paper, case_id, topic_code, concept, stem, options, correct_index, explanation, marks, difficulty, kind, applicable_from, status)
-select ('a0000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'P6-T-Q' || i, 'P6',
+select ('a0000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'X6-T-Q' || i, 'X6',
   case when i <= 3 then 'c0000000-0000-0000-0000-000000000001'::uuid end,
-  'P6.C01', 'c', 'stem ' || i, array['a','b','c','d'], i % 4, 'why ' || i, 1 + (i % 2), 'easy', 'concept', 'JAN-2027',
+  'X6.C01', 'c', 'stem ' || i, array['a','b','c','d'], i % 4, 'why ' || i, 1 + (i % 2), 'easy', 'concept', 'JAN-2027',
   case when i = 11 then 'retired' else 'unreviewed' end
 from generate_series(1, 12) i;
 insert into public.question_reports (question_id, user_id, reason)
@@ -24,12 +24,12 @@ insert into public.question_reports (question_id, user_id, reason)
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
 
-select throws_ok($$ select public.start_practice('P6', 7) $$, 'P0001', 'count must be 10, 25 or 50',
+select throws_ok($$ select public.start_practice('X6', 7) $$, 'P0001', 'count must be 10, 25 or 50',
   'only 10, 25 or 50 questions');
 select throws_ok($$ select public.start_practice('P9', 10) $$, 'P0001', 'no questions to practise',
   'a paper with no questions is refused');
 
-select ok(set_config('test.p1', public.start_practice('P6', 10)::text, true) is not null, 'student one starts practice');
+select ok(set_config('test.p1', public.start_practice('X6', 10)::text, true) is not null, 'student one starts practice');
 select is((select mode from public.attempts where id = current_setting('test.p1')::uuid), 'practice', 'it is a practice attempt');
 select is((select count(*)::int from public.attempt_items where attempt_id = current_setting('test.p1')::uuid), 10,
   '10 questions drawn');
@@ -90,7 +90,7 @@ select is((select count(*)::int from public.my_attempts), 0, 'practice is not in
 select is((select count(*)::int from public.my_chapter_accuracy), 0, 'practice is not in topic accuracy');
 
 -- Questions repeat across sessions: two sessions of 10 from 10 usable questions.
-select ok(public.start_practice('P6', 10) <> current_setting('test.p1')::uuid, 'a second session is a new attempt');
+select ok(public.start_practice('X6', 10) <> current_setting('test.p1')::uuid, 'a second session is a new attempt');
 
 -- Another student sees nothing of student one's practice.
 set local request.jwt.claims = '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
@@ -99,7 +99,7 @@ select throws_ok(format('select public.answer_practice(%L, 2, 0)', current_setti
   'attempt not found', 'another student cannot answer in someone else''s practice');
 
 set local role anon;
-select throws_ok($$ select public.start_practice('P6', 10) $$, '42501', null, 'signed-out visitors cannot practise');
+select throws_ok($$ select public.start_practice('X6', 10) $$, '42501', null, 'signed-out visitors cannot practise');
 select throws_ok($$ select * from public.practice_review $$, '42501', null, 'signed-out visitors cannot read practice keys');
 reset role;
 

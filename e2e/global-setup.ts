@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { localStack } from "./local-stack.ts";
 
-/** Fixed ids so the seed can be re-run. Paper P5 is used only by browser tests on the local stack. */
-export const PAPER = "P5";
+/** Fixed ids so the seed can be re-run. Paper X5 is used only by browser tests on the local stack. */
+export const PAPER = "X5";
 export const MOCK_ID = "e2e00000-0000-4000-8000-000000000100";
 /** Mock 2 has its own 23 questions; only the reporting test uses it, so its pause cannot touch other tests. */
 export const MOCK2_ID = "e2e00000-0000-4000-8000-000000000101";
@@ -10,8 +10,8 @@ const CASE_ID = "e2e00000-0000-4000-8000-000000000200";
 const qid = (n: number) => `e2e00000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 /** Positions 21 to 23 of mock 1 share one case. */
 export const CASE_POSITIONS = [21, 22, 23];
-/** Paper P4 is practice only: no mocks, so a report filed in a practice test never pauses a P5 mock. */
-export const PRACTICE_PAPER = "P4";
+/** Paper X4 is practice only: no mocks, so a report filed in a practice test never pauses a X5 mock. */
+export const PRACTICE_PAPER = "X4";
 const PRACTICE_CASE_ID = "e2e00000-0000-4000-8000-000000000201";
 const pqid = (n: number) => `e2e00000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
 
@@ -44,7 +44,7 @@ export default async function globalSetup() {
   await ok(
     db.from("cases").upsert({
       id: CASE_ID,
-      local_id: "P5-E2E-C1",
+      local_id: "X5-E2E-C1",
       paper: PAPER,
       scenario: "Test case scenario.",
     }),
@@ -57,7 +57,7 @@ export default async function globalSetup() {
         const p = ((n - 1) % 23) + 1;
         return {
           id: qid(n),
-          local_id: `P5-E2E-Q${n}`,
+          local_id: `X5-E2E-Q${n}`,
           paper: PAPER,
           case_id: n <= 23 && CASE_POSITIONS.includes(p) ? CASE_ID : null,
           topic_code: `${PAPER}.C01`,
@@ -76,8 +76,8 @@ export default async function globalSetup() {
   );
   await ok(
     db.from("mocks").upsert([
-      { id: MOCK_ID, paper: PAPER, blueprint_id: bp.id, number: 1, title: "P5 Mock 1" },
-      { id: MOCK2_ID, paper: PAPER, blueprint_id: bp.id, number: 2, title: "P5 Mock 2" },
+      { id: MOCK_ID, paper: PAPER, blueprint_id: bp.id, number: 1, title: "X5 Mock 1" },
+      { id: MOCK2_ID, paper: PAPER, blueprint_id: bp.id, number: 2, title: "X5 Mock 2" },
     ]),
   );
   await ok(
@@ -107,7 +107,7 @@ export default async function globalSetup() {
   await ok(
     db.from("cases").upsert({
       id: PRACTICE_CASE_ID,
-      local_id: "P4-E2E-C1",
+      local_id: "X4-E2E-C1",
       paper: PRACTICE_PAPER,
       scenario: "Practice case scenario.",
     }),
@@ -116,7 +116,7 @@ export default async function globalSetup() {
     db.from("questions").upsert(
       Array.from({ length: 18 }, (_, i) => ({
         id: pqid(i + 1),
-        local_id: `P4-E2E-Q${i + 1}`,
+        local_id: `X4-E2E-Q${i + 1}`,
         paper: PRACTICE_PAPER,
         case_id: i < 3 ? PRACTICE_CASE_ID : null,
         topic_code: `${PRACTICE_PAPER}.C01`,
