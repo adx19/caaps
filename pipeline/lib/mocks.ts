@@ -11,22 +11,26 @@ export type PoolQ = {
 };
 /** A whole case (all its questions go together) or one standalone question. */
 export type PoolUnit = { id: string; is_case: boolean; questions: PoolQ[] };
-export type MockPick = { items: { question_id: string; case_id: string | null }[] };
+export type MockPick = {
+  items: { question_id: string; case_id: string | null }[];
+  /** Topic tolerance the mock was built with: 1 normally, 2 when the pool is too thin for 1. */
+  tolerance: 1 | 2;
+};
 
 const DIFFS = ["easy", "medium", "hard"] as const;
 
-/** How many questions of a chapter a named mock may hold: [min, max]. */
-export function topicRange(b: Blueprint, topic: string): [number, number] {
+/** How many questions of a chapter a named mock may hold: [min, max], target +/- `tol`. */
+export function topicRange(b: Blueprint, topic: string, tol = 1): [number, number] {
   const t = b.topic_weights.find((x) => x.topic_code === topic);
   const target = (t?.weight ?? 0) * 23;
   return [
-    t?.min_q ?? Math.max(0, Math.ceil(target - 1 - 1e-9)),
-    t?.max_q ?? Math.floor(target + 1 + 1e-9),
+    t?.min_q ?? Math.max(0, Math.ceil(target - tol - 1e-9)),
+    t?.max_q ?? Math.floor(target + tol + 1e-9),
   ];
 }
 
 /** Every rule a named mock must meet; empty list = valid. */
-export function validateMock(qs: readonly PoolQ[], b: Blueprint): string[] {
+export function validateMock(qs: readonly PoolQ[], b: Blueprint, tol = 1): string[] {
   const v: string[] = [];
   if (qs.length !== 23) v.push(`${qs.length} questions, need 23`);
   const ones = qs.filter((q) => q.marks === 1).length;
@@ -43,7 +47,7 @@ export function validateMock(qs: readonly PoolQ[], b: Blueprint): string[] {
   const topics = new Set([...b.topic_weights.map((t) => t.topic_code), ...qs.map((q) => q.topic)]);
   for (const t of topics) {
     const n = qs.filter((q) => q.topic === t).length;
-    const [lo, hi] = topicRange(b, t);
+    const [lo, hi] = topicRange(b, t, tol);
     if (n < lo || n > hi) v.push(`topic ${t}: ${n} Qs, need ${lo}-${hi}`);
   }
   for (const d of DIFFS) {
@@ -74,6 +78,7 @@ function tryOne(
   units: readonly PoolUnit[],
   b: Blueprint,
   r: () => number,
+  tol: number,
 ): { pick?: PoolUnit[]; problems: string[] } {
   const cases = shuffle(
     units.filter((u) => u.is_case),
@@ -116,7 +121,7 @@ function tryOne(
       for (const s of singles) {
         const q = s.questions[0]!;
         if (taken.has(s.id) || cellOf(q, b) !== key) continue;
-        const [, hi] = topicRange(b, q.topic);
+        const [, hi] = topicRange(b, q.topic, tol);
         const tw = b.topic_weights.find((t) => t.topic_code === q.topic)?.weight ?? 0;
         const topicGap = tw * 23 - (topicN.get(q.topic) ?? 0);
         const diffGap = b.difficulty_mix[q.difficulty] * 23 - (diffN.get(q.difficulty) ?? 0);
@@ -141,12 +146,14 @@ function tryOne(
   const problems = validateMock(
     chosen.flatMap((u) => u.questions),
     b,
+    tol,
   );
   return problems.length ? { problems } : { pick: chosen, problems };
 }
 
 /**
  * Builds up to `count` named mocks from whole cases and standalone questions, never reusing a question.
+ * Each mock is tried with topic tolerance +/-1 first, then +/-2 if the pool is too thin.
  * Stops at the first mock it cannot build and reports the most common reasons as gaps.
  */
 export function assembleMocks(input: {
@@ -159,12 +166,18 @@ export function assembleMocks(input: {
   const mocks: MockPick[] = [];
   let available = [...input.units];
   for (let m = 0; m < input.count; m++) {
-    const tally = new Map<string, number>();
+    let tally = new Map<string, number>();
     let pick: PoolUnit[] | undefined;
-    for (let t = 0; t < (input.tries ?? 300) && !pick; t++) {
-      const res = tryOne(available, input.blueprint, input.rng);
-      pick = res.pick;
-      for (const p of res.problems) tally.set(p, (tally.get(p) ?? 0) + 1);
+    let tolerance: 1 | 2 = 1;
+    for (const tol of [1, 2] as const) {
+      tally = new Map();
+      tolerance = tol;
+      for (let t = 0; t < (input.tries ?? 300) && !pick; t++) {
+        const res = tryOne(available, input.blueprint, input.rng, tol);
+        pick = res.pick;
+        for (const p of res.problems) tally.set(p, (tally.get(p) ?? 0) + 1);
+      }
+      if (pick) break;
     }
     if (!pick) {
       const top = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -183,6 +196,7 @@ export function assembleMocks(input: {
       items: ordered.flatMap((u) =>
         u.questions.map((q) => ({ question_id: q.id, case_id: u.is_case ? u.id : null })),
       ),
+      tolerance,
     });
   }
   return { mocks, gaps: [] };

@@ -56,7 +56,7 @@ export function mocks(ctx: Ctx, paper: PaperCode, count: number) {
       items: m.items.map((it, p) => ({ position: p + 1, ...it })),
     });
     writeJson(path.join(dir, `mock-${String(number).padStart(2, "0")}.json`), mock);
-    console.log(`Wrote ${mock.title}`);
+    console.log(`Wrote ${mock.title} (topic tolerance +/-${m.tolerance})`);
   }
   for (const n of [...notes, ...gaps]) console.log(n);
 }

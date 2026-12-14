@@ -213,6 +213,38 @@ describe("assembleMocks", () => {
       rng: rng(1),
     });
     expect(mocks).toHaveLength(3);
+    expect(mocks.map((m) => m.tolerance)).toEqual([1, 1, 1]);
+  });
+
+  /** The rich pool with chapter C03 cut down to its first `keep` standalone questions. */
+  const thinC03 = (keep: number) => {
+    let left = keep;
+    return pool(7, 200, 8).filter(
+      (u) => u.questions[0]!.topic !== "P2.C03" || (!u.is_case && left-- > 0),
+    );
+  };
+
+  it("falls back to topic tolerance +/-2 only when +/-1 cannot build the mock", () => {
+    // C03 target is 6.9 Qs: +/-1 needs 6, +/-2 needs 5.
+    const { mocks } = assembleMocks({
+      units: thinC03(5),
+      blueprint: bp(),
+      count: 1,
+      rng: rng(1),
+    });
+    expect(mocks).toHaveLength(1);
+    expect(mocks[0]!.tolerance).toBe(2);
+  });
+
+  it("never loosens past +/-2", () => {
+    const { mocks, gaps } = assembleMocks({
+      units: thinC03(4),
+      blueprint: bp(),
+      count: 1,
+      rng: rng(1),
+    });
+    expect(mocks).toHaveLength(0);
+    expect(gaps.join("\n")).toMatch(/topic P2\.C03: 4 Qs, need 5-/);
   });
 
   it("reports a gap when the pool is too small", () => {
@@ -247,7 +279,8 @@ describe("assembleMocks", () => {
             expect(qs.filter((q) => q.marks === 1)).toHaveLength(16);
             expect(qs.filter((q) => q.marks === 2)).toHaveLength(7);
             expect(qs.reduce((s, q) => s + q.marks, 0)).toBe(30);
-            expect(validateMock(qs, blueprint)).toEqual([]);
+            expect(m.tolerance).toBeLessThanOrEqual(2);
+            expect(validateMock(qs, blueprint, m.tolerance)).toEqual([]);
             for (const i of m.items) {
               expect(used.has(i.question_id)).toBe(false);
               used.add(i.question_id);
