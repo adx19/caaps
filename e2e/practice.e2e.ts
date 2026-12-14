@@ -33,7 +33,7 @@ test("practice shows the key and explanation only after each answer is saved", a
   await option(page, "A Option one").check();
   await expect(page.getByText(`Practice explanation ${n}.`)).toBeVisible();
   await expect(outcome(page)).toHaveText((n - 1) % 4 === 0 ? "Correct" : "Wrong");
-  await expect(page.getByText("Key", { exact: true })).toBeVisible();
+  await expect(page.locator("label.option.mark-key")).toContainText("Correct");
   await expect(option(page, "B Option two")).toBeDisabled();
   const saved = await db
     .from("attempt_items")
@@ -47,6 +47,30 @@ test("practice shows the key and explanation only after each answer is saved", a
   const m = await shownNumber(page);
   await expect(option(page, "A Option one")).toBeEnabled();
   expect(await page.content()).not.toContain(`Practice explanation ${m}.`);
+});
+
+test("a wrong answer marks the key and the choice clearly, not by colour alone", async ({
+  page,
+  student: _signedIn,
+}) => {
+  await startPractice(page);
+  const key = ((await shownNumber(page)) - 1) % 4;
+  const wrong = (key + 1) % 4;
+  const row = (i: number) => page.locator("label.option").nth(i);
+  await row(wrong).getByRole("radio").check();
+
+  await expect(row(key)).toHaveClass(/mark-key/);
+  await expect(row(key).locator(".marks")).toHaveText("Correct");
+  await expect(row(key).locator("svg.mark-icon")).toHaveCount(1);
+  await expect(row(wrong)).toHaveClass(/mark-wrong/);
+  await expect(row(wrong).locator(".marks")).toHaveText("Your answer: wrong");
+  await expect(row(wrong).locator("svg.mark-icon")).toHaveCount(1);
+  for (const i of [key, wrong]) {
+    await expect(row(i)).toHaveCSS("border-top-width", "2px");
+    await expect(row(i)).toHaveCSS("border-top-style", "solid");
+  }
+  // The other two options carry no mark.
+  await expect(page.locator("label.option .marks")).toHaveCount(2);
 });
 
 test("practice is not counted in results or Your ledger", async ({ page, student: _signedIn }) => {

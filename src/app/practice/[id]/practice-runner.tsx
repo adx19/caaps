@@ -13,6 +13,7 @@ import {
 } from "../../../lib/schema/app.ts";
 import { supabaseBrowser } from "../../../lib/supabase/browser.ts";
 import { reportQuestion } from "../../results/[id]/actions.ts";
+import { AnswerMarks, markClass } from "../../answer-marks.tsx";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 const Answered = z.array(PracticeKeyRow).length(1);
@@ -148,11 +149,7 @@ export function PracticeRunner(props: Props) {
           {q.options.map((o, i) => (
             <label
               key={i}
-              className={[
-                "option",
-                rev && i === rev.correct_index ? "option-key" : "",
-                rev && i === rev.chosen && i !== rev.correct_index ? "option-wrong" : "",
-              ].join(" ")}
+              className={`option ${rev ? markClass(i === rev.correct_index, i === rev.chosen) : ""}`}
             >
               <input
                 type="radio"
@@ -161,8 +158,7 @@ export function PracticeRunner(props: Props) {
                 onChange={() => void answer(item.position, i)}
               />
               <span className="figures">{LETTERS[i]}</span> {o}
-              {rev && i === rev.chosen && <strong className="tag">Your answer</strong>}
-              {rev && i === rev.correct_index && <strong className="tag tag-key">Key</strong>}
+              {rev && <AnswerMarks isKey={i === rev.correct_index} isChosen={i === rev.chosen} />}
             </label>
           ))}
         </fieldset>

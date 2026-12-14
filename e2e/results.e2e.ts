@@ -37,9 +37,20 @@ test("after submit the student sees score, topic accuracy and every answer with 
 
   await expect(reviewOf(page, 1)).toContainText("Correct");
   await expect(reviewOf(page, 1)).toContainText("Test explanation 1.");
+  // Marked options: icon and words on each, a 2px border, nothing on the rest.
+  const optionRow = (n: number, text: string) =>
+    reviewOf(page, n).locator(".review-options li").filter({ hasText: text });
+  await expect(optionRow(1, "Option one").locator(".marks")).toHaveText(/^Correct\s*Your answer$/);
   await expect(reviewOf(page, 2)).toContainText("Wrong");
-  await expect(reviewOf(page, 2).getByText("Your answer")).toBeVisible();
-  await expect(reviewOf(page, 2).getByText("Key", { exact: true })).toBeVisible();
+  await expect(optionRow(2, "Option one")).toHaveClass(/mark-wrong/);
+  await expect(optionRow(2, "Option one").locator(".marks")).toHaveText("Your answer: wrong");
+  await expect(optionRow(2, "Option two")).toHaveClass(/mark-key/);
+  await expect(optionRow(2, "Option two").locator(".marks")).toHaveText("Correct");
+  for (const text of ["Option one", "Option two"]) {
+    await expect(optionRow(2, text).locator("svg.mark-icon")).toHaveCount(1);
+    await expect(optionRow(2, text)).toHaveCSS("border-top-width", "2px");
+  }
+  await expect(reviewOf(page, 2).locator(".marks")).toHaveCount(2);
   await expect(reviewOf(page, 3)).toContainText("Not answered");
   await expect(reviewOf(page, 3)).toContainText("Unreviewed");
 });

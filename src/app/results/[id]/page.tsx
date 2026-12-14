@@ -15,6 +15,7 @@ import {
 } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { reportQuestion } from "./actions.ts";
+import { AnswerMarks, markClass } from "../../answer-marks.tsx";
 import { Motif } from "../../motif.tsx";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
@@ -156,10 +157,9 @@ export default async function Result({ params }: { params: Promise<{ id: string 
                 <p>{question.stem}</p>
                 <ul className="review-options">
                   {question.options.map((o, n) => (
-                    <li key={n}>
+                    <li key={n} className={markClass(n === key.correct_index, n === it.chosen)}>
                       <span className="figures">{LETTERS[n]}</span> {o}
-                      {n === it.chosen && <strong className="tag">Your answer</strong>}
-                      {n === key.correct_index && <strong className="tag tag-key">Key</strong>}
+                      <AnswerMarks isKey={n === key.correct_index} isChosen={n === it.chosen} />
                     </li>
                   ))}
                 </ul>
