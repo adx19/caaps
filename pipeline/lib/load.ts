@@ -84,6 +84,12 @@ export function buildLoad({ taxonomy, batches, mocks }: LoadInput) {
           model: batch.model,
           prompt_version: batch.prompt_version,
           regenerated: check?.items[q.local_id]?.regenerated ?? false,
+          ...(check?.items[q.local_id]?.result.checkers_passed
+            ? {
+                checkers_passed: check.items[q.local_id]!.result.checkers_passed,
+                checkers_skipped: check.items[q.local_id]!.result.checkers_skipped ?? [],
+              }
+            : {}),
           ...(q.calc ? { calc: q.calc } : {}),
         },
       });

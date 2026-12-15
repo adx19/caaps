@@ -104,6 +104,30 @@ describe("buildLoad", () => {
     );
   });
 
+  it("logs in gen_meta which blind checkers passed a question and which were skipped", () => {
+    const withCheckers: CheckFile = {
+      ...check,
+      items: {
+        ...check.items,
+        [sid(2)]: {
+          ...item("passed"),
+          result: {
+            ...result,
+            checkers_passed: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+            checkers_skipped: ["gemini-3.6-flash"],
+          },
+        },
+      },
+    };
+    const rows = buildLoad({ taxonomy, batches: [{ batch, check: withCheckers }], mocks: [mock] });
+    const meta = (id: string) => rows.questions.find((r) => r.local_id === id)?.gen_meta;
+    expect(meta(sid(2))).toMatchObject({
+      checkers_passed: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+      checkers_skipped: ["gemini-3.6-flash"],
+    });
+    expect(meta(sid(3))).not.toHaveProperty("checkers_passed");
+  });
+
   it("never sends a status, so a reviewer's approval survives a reload", () => {
     for (const r of load().questions) expect(r).not.toHaveProperty("status");
   });
