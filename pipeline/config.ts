@@ -15,12 +15,16 @@ export const config = {
     tag: "gemini-3.5-flash-lite",
     /** R2 concept lists. */
     concepts: "gemini-3.5-flash-lite",
-    /** G1 generator for odd batches (V1 for even ones; see pipeline/models.ts). */
+    /** G1 generator. */
     generate: "gemini-3.8-flash",
     /** V2 explanation check (cheap; the key is given, only the explanation is judged). Rewrites use the generator. */
     explain: "gemini-3.5-flash-lite",
-    /** V1 blind verifier for odd batches (G1 for even ones). Never the same model as G1 in a batch. */
-    verify: "gemini-3.6-flash",
+    /** V1 primary blind verifier: may be the generator model, but always a fresh call with no key or explanation. */
+    verify: "gemini-3.8-flash",
+    /** Second blind verifier: a question passes only if V1 and this one both agree with high confidence. */
+    verify2: "gemini-3.5-flash-lite",
+    /** Third blind check for 2-mark and calculation questions, only while its daily quota lasts. */
+    verify3: "gemini-3.6-flash",
   },
   /** Requests per minute we allow ourselves per model (kept under the free-tier limit). */
   rpm: { default: 4 } as Record<string, number>,
@@ -31,7 +35,7 @@ export const config = {
   rpd: {
     "gemini-3.5-flash-lite": null,
     "gemini-3.8-flash": 20,
-    "gemini-3.6-flash": null,
+    "gemini-3.6-flash": 7,
   } as Record<string, number | null>,
   /** Character-trigram similarity at or above this marks a near-duplicate. */
   dupThreshold: 0.6,

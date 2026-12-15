@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { type CheckFile, Question, type Taxonomy } from "../../src/lib/schema/index.ts";
 import { q } from "../../src/lib/schema/test-fixtures.ts";
 import { config } from "../config.ts";
-import type { GeminiRequest, Transport } from "../gemini.ts";
+import { type GeminiRequest, QuotaStop, type Transport } from "../gemini.ts";
 import {
+  blindChecks,
   chapterOutline,
   checkExplanations,
   retireItems,
@@ -59,6 +60,61 @@ describe("verifyMany (V1 batching)", () => {
     );
     expect(sent[0]!.prompt).toContain("Item 8");
     expect(sent[0]!.prompt).not.toContain("Item 9");
+  });
+});
+
+describe("blindChecks (V1, second verifier, third for 2-mark and calculation)", () => {
+  const { verify, verify2, verify3 } = config.models;
+  beforeAll(() => {
+    for (const m of [verify, verify2, verify3]) config.rpm[m] = 6_000_000;
+  });
+  afterAll(() => {
+    for (const m of [verify, verify2, verify3]) delete config.rpm[m];
+  });
+  const item = (n: number, marks: 1 | 2) => ({
+    q: Question.parse(q({ local_id: `P1-B001-Q00${n}`, marks, correct_index: 2 })),
+    scenario: null,
+  });
+  // Q001 1-mark, Q002 2-mark, Q003 1-mark that V1 rejects (answers B)
+  const items = [item(1, 1), item(2, 2), item(3, 1)];
+  const fake = (third: "ok" | "quota") => {
+    const sent: GeminiRequest[] = [];
+    const transport: Transport = {
+      async send(req) {
+        sent.push(req);
+        if (req.model === verify3 && third === "quota") throw new QuotaStop(verify3);
+        const n = (req.prompt.match(/^Item \d+$/gm) ?? []).length;
+        const rejectThird = req.model === verify && n === 3;
+        return JSON.stringify({
+          results: Array.from({ length: n }, (_, k) => ({
+            ...verdict(k + 1),
+            answer: rejectThird && k === 2 ? "B" : "C",
+          })),
+        });
+      },
+    };
+    return { sent, transport };
+  };
+
+  it("asks the second verifier only about questions V1 did not reject, and the third only about 2-mark ones", async () => {
+    const { sent, transport } = fake("ok");
+    const out = await blindChecks(transport, "P1", items);
+    expect(sent.map((r) => r.model)).toEqual([verify, verify2, verify3]);
+    expect(sent[1]!.prompt).not.toContain("Item 3");
+    expect(sent[2]!.prompt).not.toContain("Item 2");
+    for (const r of sent) expect(r.prompt).not.toContain(items[0]!.q.explanation);
+    expect(out[0]!.checks.map((c) => c.model)).toEqual([verify, verify2]);
+    expect(out[1]!.checks.map((c) => c.model)).toEqual([verify, verify2, verify3]);
+    expect(out[2]!.checks.map((c) => c.model)).toEqual([verify]);
+    expect(out.every((o) => o!.skipped.length === 0)).toBe(true);
+  });
+
+  it("passes on two checkers and records the third as skipped when gemini-3.6-flash has no quota", async () => {
+    const { transport } = fake("quota");
+    const out = await blindChecks(transport, "P1", items);
+    expect(out[1]!.checks.map((c) => c.model)).toEqual([verify, verify2]);
+    expect(out[1]!.skipped).toEqual([verify3]);
+    expect(out[0]!.skipped).toEqual([]);
   });
 });
 

@@ -104,6 +104,10 @@ export const CheckResult = z.object({
   dup_score: z.number(),
   checks_passed: z.array(z.string()),
   checks_failed: z.array(z.string()),
+  /** Blind checkers (models) that agreed with the key at high confidence with no flags; absent before 15 Dec 2026. */
+  checkers_passed: z.array(z.string()).optional(),
+  /** Blind checkers due but not run (third check out of daily quota). */
+  checkers_skipped: z.array(z.string()).optional(),
 });
 export type CheckResult = z.infer<typeof CheckResult>;
 
@@ -119,6 +123,8 @@ export const CheckFile = z.object({
       regenerated: z.boolean(),
       result: CheckResult,
       verifier: VerifierResult.nullable(),
+      /** Verdicts of the second and third blind checkers, after V1 (`verifier`). */
+      more_verifiers: z.array(z.object({ model: z.string(), v: VerifierResult })).optional(),
       reason: z.string().nullable(),
       /** V2 explanation check: ok, the flag note, and whether the explanation was rewritten. */
       explanation: z

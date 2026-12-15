@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Question, type VerifierResult } from "../../src/lib/schema/index.ts";
 import { q } from "../../src/lib/schema/test-fixtures.ts";
-import { decide, ruleChecks } from "./rules.ts";
+import fc from "fast-check";
+import { decide, decideAll, needsThird, ruleChecks } from "./rules.ts";
 
 const v = (o: Partial<VerifierResult> = {}): VerifierResult => ({
   answer: "C",
@@ -22,6 +23,87 @@ describe("decide", () => {
     expect(decide(2, v({ answer: null }), []).status).toBe("retry");
     expect(decide(2, v({ flags: ["ambiguous_wording"] }), []).status).toBe("retry");
     expect(decide(2, v(), ["topic_in_taxonomy"]).status).toBe("retry");
+  });
+});
+
+describe("decideAll (every blind checker must agree)", () => {
+  const A = "gemini-3.8-flash";
+  const B = "gemini-3.5-flash-lite";
+  it("passes only when both agree with high confidence and no flags, and lists who passed it", () => {
+    expect(
+      decideAll(
+        2,
+        [
+          { model: A, v: v() },
+          { model: B, v: v() },
+        ],
+        [],
+      ),
+    ).toEqual({
+      status: "passed",
+      reason: null,
+      passed: [A, B],
+    });
+  });
+  it("holds when either agrees with medium confidence and none rejects", () => {
+    const d = decideAll(
+      2,
+      [
+        { model: A, v: v() },
+        { model: B, v: v({ confidence: "medium" }) },
+      ],
+      [],
+    );
+    expect(d.status).toBe("held");
+    expect(d.reason).toContain(B);
+    expect(d.passed).toEqual([A]);
+  });
+  it("retries when any checker disagrees, is low or flags, even if another holds", () => {
+    const d = decideAll(
+      2,
+      [
+        { model: A, v: v({ confidence: "medium" }) },
+        { model: B, v: v({ answer: "A" }) },
+      ],
+      [],
+    );
+    expect(d.status).toBe("retry");
+    expect(d.reason).toContain(B);
+    expect(
+      decideAll(
+        2,
+        [
+          { model: A, v: v() },
+          { model: B, v: v({ flags: ["trick_question"] }) },
+        ],
+        [],
+      ).status,
+    ).toBe("retry");
+  });
+  it("retries on failed code checks", () => {
+    expect(decideAll(2, [{ model: A, v: v() }], ["calc"]).status).toBe("retry");
+  });
+  it("property: passed iff every verdict is agree + high + no flags", () => {
+    const verdict = fc.record({
+      answer: fc.constantFrom("A", "B", "C", "D", null),
+      confidence: fc.constantFrom("high", "medium", "low"),
+      flags: fc.constantFrom<VerifierResult["flags"]>([], ["ambiguous_wording"]),
+    });
+    fc.assert(
+      fc.property(fc.array(verdict, { minLength: 1, maxLength: 3 }), (vs) => {
+        const checks = vs.map((x, i) => ({ model: `m${i}`, v: v(x) }));
+        const all = vs.every((x) => x.answer === "C" && x.confidence === "high" && !x.flags.length);
+        expect(decideAll(2, checks, []).status === "passed").toBe(all);
+      }),
+    );
+  });
+});
+
+describe("needsThird", () => {
+  it("is true for 2-mark and calculation questions only", () => {
+    expect(needsThird({ marks: 2, kind: "concept" })).toBe(true);
+    expect(needsThird({ marks: 1, kind: "calculation" })).toBe(true);
+    expect(needsThird({ marks: 1, kind: "concept" })).toBe(false);
   });
 });
 

@@ -36,6 +36,27 @@ export function ruleChecks(
 }
 
 /** Pass = V1 agrees + high + no flags + all code checks; agree + medium = held; anything else = regenerate (or drop). */
+/** 2-mark and calculation questions get the third blind check while its quota lasts. */
+export const needsThird = (q: Pick<Question, "marks" | "kind">) =>
+  q.marks === 2 || q.kind === "calculation";
+
+/**
+ * Every blind checker must agree with the key at high confidence with no flags to pass. Any rejection
+ * (disagree, low, flags, no answer) means retry; otherwise medium confidence on any checker means held.
+ * `passed` lists the models that agreed with high confidence and no flags.
+ */
+export function decideAll(
+  keyIndex: number,
+  checks: readonly { model: string; v: VerifierResult }[],
+  failed: readonly string[],
+): { status: "passed" | "held" | "retry"; reason: string | null; passed: string[] } {
+  const each = checks.map((c) => ({ model: c.model, d: decide(keyIndex, c.v, failed) }));
+  const passed = each.filter((e) => e.d.status === "passed").map((e) => e.model);
+  const worst = each.find((e) => e.d.status === "retry") ?? each.find((e) => e.d.status === "held");
+  if (!worst) return { status: "passed", reason: null, passed };
+  return { status: worst.d.status, reason: `${worst.model}: ${worst.d.reason}`, passed };
+}
+
 export function decide(
   keyIndex: number,
   v: VerifierResult,

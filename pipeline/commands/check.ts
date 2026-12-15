@@ -8,9 +8,9 @@ import {
 } from "../../src/lib/schema/index.ts";
 import { config, paperConfig } from "../config.ts";
 import * as z from "zod";
-import { callJson, type Transport } from "../gemini.ts";
+import { callJson, QuotaStop, type Transport } from "../gemini.ts";
 import { LETTERS } from "../lib/keys.ts";
-import { decide, questionText, ruleChecks } from "../lib/rules.ts";
+import { decideAll, needsThird, questionText, ruleChecks } from "../lib/rules.ts";
 import { keyImbalance } from "../lib/keys.ts";
 import { GenOut } from "../model-schemas.ts";
 import { logConceptIssue } from "../lib/concept-issues.ts";
@@ -106,6 +106,64 @@ export async function verifyMany(
   }
   return out;
 }
+
+export type BlindResult = { checks: { model: string; v: VerifierResult }[]; skipped: string[] };
+
+/**
+ * All blind checks for one round, each a fresh call with no key or explanation: V1 on every item, the
+ * second verifier on the items V1 did not reject, and the third (2-mark and calculation questions that
+ * both would pass) while its daily quota lasts; out of quota, it is recorded as skipped. undefined = V1
+ * or the second verifier returned no verdict: checked on the next run.
+ */
+export async function blindChecks(
+  transport: Transport,
+  paper: PaperCode,
+  items: readonly Item[],
+  v1: string = config.models.verify,
+): Promise<(BlindResult | undefined)[]> {
+  const { verify2, verify3 } = config.models;
+  const out: (BlindResult | undefined)[] = (await verifyMany(transport, paper, items, v1)).map(
+    (v) => (v ? { checks: [{ model: v1, v }], skipped: [] } : undefined),
+  );
+  const status = (i: number) => decideAll(items[i]!.q.correct_index, out[i]!.checks, []).status;
+  const second = items.flatMap((_, i) => (out[i] && status(i) !== "retry" ? [i] : []));
+  const v2 = second.length
+    ? await verifyMany(
+        transport,
+        paper,
+        second.map((i) => items[i]!),
+        verify2,
+      )
+    : [];
+  second.forEach((i, k) => {
+    if (v2[k]) out[i]!.checks.push({ model: verify2, v: v2[k] });
+    else out[i] = undefined;
+  });
+  const third = items.flatMap((it, i) =>
+    out[i] && needsThird(it.q) && status(i) === "passed" ? [i] : [],
+  );
+  let v3: (VerifierResult | undefined)[] = [];
+  if (third.length)
+    try {
+      v3 = await verifyMany(
+        transport,
+        paper,
+        third.map((i) => items[i]!),
+        verify3,
+      );
+    } catch (err) {
+      if (!(err instanceof QuotaStop)) throw err;
+      console.log(
+        `  third check skipped for ${third.length} questions: ${verify3} is out of daily quota`,
+      );
+    }
+  third.forEach((i, k) => {
+    if (v3[k]) out[i]!.checks.push({ model: verify3, v: v3[k] });
+    else out[i]!.skipped.push(verify3);
+  });
+  return out;
+}
+
 const ExplainOut = z.object({
   results: z.array(
     z.object({ item: z.number().int(), ok: z.boolean(), wrong_statement: z.string().nullable() }),
@@ -289,9 +347,9 @@ export async function check(ctx: Ctx, batchId: string) {
     // Code checks first: a question that already fails them is not worth a verifier call.
     const toVerify = checked.filter((c) => !c.rules.failed.length);
     console.log(
-      `round: ${round.length} questions, ${toVerify.length} to the verifier (${Math.ceil(toVerify.length / config.verifyPerCall)} calls)`,
+      `round: ${round.length} questions, ${toVerify.length} to the blind checkers (V1: ${Math.ceil(toVerify.length / config.verifyPerCall)} calls)`,
     );
-    const verdicts = await verifyMany(
+    const verdicts = await blindChecks(
       ctx.transport(),
       paper,
       toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario, outline: c.it.outline })),
@@ -300,26 +358,28 @@ export async function check(ctx: Ctx, batchId: string) {
     for (const { it, rules } of checked) {
       const id = it.q.local_id;
       const vi = toVerify.findIndex((c) => c.it === it);
-      const verifier = vi >= 0 ? verdicts[vi]! : null;
-      if (vi >= 0 && !verifier) {
+      const all = vi >= 0 ? verdicts[vi] : null;
+      if (vi >= 0 && !all) {
         console.log(`  ${id}: no verdict returned; checked on the next run`);
         continue;
       }
-      if (
-        verifier &&
-        (verifier.answer === null ||
-          verifier.flags.some((f) => f === "outdated_law" || f === "no_correct"))
-      )
-        logConceptIssue(ctx.paths.conceptIssues, {
-          paper,
-          question: id,
-          concept: it.current.concept,
-          by: "V1 flagged",
-          note: `${verifier.flags.join(", ") || "no answer"}: ${verifier.flag_note || verifier.working}`,
-        });
-      const d = verifier
-        ? decide(it.current.correct_index, verifier, rules.failed)
-        : { status: "retry" as const, reason: `code checks failed: ${rules.failed.join("; ")}` };
+      const verifier = all?.checks[0]?.v ?? null;
+      for (const { model, v } of all?.checks ?? [])
+        if (v.answer === null || v.flags.some((f) => f === "outdated_law" || f === "no_correct"))
+          logConceptIssue(ctx.paths.conceptIssues, {
+            paper,
+            question: id,
+            concept: it.current.concept,
+            by: "V1 flagged",
+            note: `${model}: ${v.flags.join(", ") || "no answer"}: ${v.flag_note || v.working}`,
+          });
+      const d = all
+        ? decideAll(it.current.correct_index, all.checks, rules.failed)
+        : {
+            status: "retry" as const,
+            reason: `code checks failed: ${rules.failed.join("; ")}`,
+            passed: [] as string[],
+          };
       if (d.status === "retry" && !it.regenerated) {
         console.log(`  ${id} regenerating: ${d.reason}`);
         const regen = await regenerate(
@@ -344,6 +404,7 @@ export async function check(ctx: Ctx, batchId: string) {
         regenerated: it.regenerated,
         reason: d.reason,
         verifier,
+        ...(all ? { more_verifiers: all.checks.slice(1) } : {}),
         result: {
           batch_id: batchId,
           prompt_version: batch.prompt_version,
@@ -356,6 +417,8 @@ export async function check(ctx: Ctx, batchId: string) {
           dup_score: rules.dup?.score ?? 0,
           checks_passed: rules.passed,
           checks_failed: rules.failed,
+          checkers_passed: d.passed,
+          checkers_skipped: all?.skipped ?? [],
         },
         ...(it.current !== it.q ? { replacement: it.current } : {}),
       };
@@ -435,6 +498,12 @@ async function explanationPass(
   writeJson(ctx.paths.check(batchId), state);
 }
 
+/** Which blind checkers passed a question (agree, high, no flags) and which were skipped. */
+const checkersLine = (r: CheckFile["items"][string]["result"]) =>
+  r.checkers_passed
+    ? `Checkers passed: ${r.checkers_passed.join(", ") || "none"}${r.checkers_skipped?.length ? `; skipped (no quota): ${r.checkers_skipped.join(", ")}` : ""}.`
+    : "Checked by one verifier (before 15 Dec 2026).";
+
 export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
   const entries = itemsOf(batch).map(({ q, scenario }) => ({
     q: finalQuestion(q, state),
@@ -446,7 +515,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
   const lines = [
     `# Check report ${batch.batch_id}`,
     "",
-    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), verifier ${modelsFor(batch.batch_id).verify} (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
+    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), blind checkers ${modelsFor(batch.batch_id).verify} and ${config.models.verify2}, plus ${config.models.verify3} for 2-mark and calculation questions while its daily quota lasts (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
     "",
     "| Total | Passed | Held | Dropped | Regenerated | Not checked yet | Skipped by generator |",
     "|---|---|---|---|---|---|---|",
@@ -454,7 +523,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
     "",
     `Key letters of kept questions: ${LETTERS.map((l, i) => `${l} ${keys.filter((k) => k === i).length}`).join(", ")}${keyImbalance(keys) ? " (unbalanced)" : ""}.`,
     "",
-    "## Held (verifier agrees, medium confidence; not loaded until approved)",
+    "## Held (every checker agrees, at least one with medium confidence, or the explanation is flagged; not loaded until approved)",
     "",
   ];
   for (const e of entries.filter((x) => x.s?.status === "held")) {
@@ -471,6 +540,12 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
       `Explanation: ${e.q.explanation}`,
       "",
       `Verifier working: ${e.s!.verifier?.working ?? ""}`,
+      "",
+      ...(e.s!.more_verifiers ?? []).flatMap((m) => [
+        `${m.model} (${m.v.confidence}): ${m.v.working}`,
+        "",
+      ]),
+      checkersLine(e.s!.result),
       "",
       ...(e.s!.explanation && !e.s!.explanation.ok
         ? [`Explanation check: ${e.s!.explanation.note ?? ""}`, ""]
@@ -496,7 +571,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
       .filter((e) => e.s?.status === "passed")
       .map(
         (e) =>
-          `- ${e.q.local_id} (${e.q.topic_code}, ${e.q.marks}m, ${e.q.difficulty}, ${e.q.kind})${e.s!.regenerated ? " regenerated" : ""}${e.s!.explanation?.rewritten ? " explanation rewritten" : ""}`,
+          `- ${e.q.local_id} (${e.q.topic_code}, ${e.q.marks}m, ${e.q.difficulty}, ${e.q.kind})${e.s!.regenerated ? " regenerated" : ""}${e.s!.explanation?.rewritten ? " explanation rewritten" : ""}. ${checkersLine(e.s!.result)}`,
       ),
     "",
   );
