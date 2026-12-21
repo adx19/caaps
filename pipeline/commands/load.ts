@@ -1,10 +1,18 @@
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { Batch, Blueprint, Mock, type PaperCode, Taxonomy } from "../../src/lib/schema/index.ts";
-import { buildLoad } from "../lib/load.ts";
+import {
+  Batch,
+  Blueprint,
+  DBatch,
+  Mock,
+  type PaperCode,
+  Taxonomy,
+} from "../../src/lib/schema/index.ts";
+import { buildDLoad, buildLoad } from "../lib/load.ts";
 import { exists, list, readJson } from "../store.ts";
 import { readCheck } from "./check.ts";
 import type { Ctx } from "./context.ts";
+import { DCheckFile } from "./dcheck.ts";
 import { paperBatchIds } from "./gen.ts";
 
 const PAPERS: Partial<Record<PaperCode, string>> = {
@@ -34,6 +42,16 @@ export async function load(ctx: Ctx, paper: PaperCode) {
   const dir = ctx.paths.mocksDir(paper);
   const mocks = list(dir, /^mock-\d{2}\.json$/).map((f) => readJson(path.join(dir, f), Mock));
   const rows = buildLoad({ taxonomy, batches, mocks });
+  const dquestions = buildDLoad({
+    taxonomy,
+    batches: list(ctx.paths.dbatchesDir, new RegExp(`^${paper}-D\\d{3}\\.json$`))
+      .map((f) => f.replace(/\.json$/, ""))
+      .filter((id) => exists(ctx.paths.check(id)))
+      .map((id) => ({
+        batch: readJson(ctx.paths.dbatch(id), DBatch),
+        check: readJson(ctx.paths.check(id), DCheckFile),
+      })),
+  });
 
   const db = createClient(supabaseUrl, supabaseSecretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -69,6 +87,10 @@ export async function load(ctx: Ctx, paper: PaperCode) {
         .from("questions")
         .upsert(rows.questions, { onConflict: "local_id", ignoreDuplicates: true }),
     );
+  if (dquestions.length)
+    await step("descriptive questions", () =>
+      db.from("dquestions").upsert(dquestions, { onConflict: "local_id", ignoreDuplicates: true }),
+    );
   for (const m of rows.mocks) {
     if (m.blueprint_version !== bp.data.version)
       throw new Error(
@@ -91,6 +113,6 @@ export async function load(ctx: Ctx, paper: PaperCode) {
     );
 
   console.log(
-    `${paper}: loaded ${rows.topics.length} topics, ${rows.cases.length} cases, ${rows.questions.length} passed questions, ${rows.mocks.length} named mocks`,
+    `${paper}: loaded ${rows.topics.length} topics, ${rows.cases.length} cases, ${rows.questions.length} passed questions, ${dquestions.length} passed descriptive questions, ${rows.mocks.length} named mocks`,
   );
 }

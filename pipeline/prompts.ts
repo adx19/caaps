@@ -9,7 +9,8 @@ export type PromptName =
   | "verify"
   | "regen-note"
   | "explain"
-  | "explain-fix";
+  | "explain-fix"
+  | "dreview";
 
 /** Loads pipeline/prompts/<name>.md: a `prompt_version` header between --- lines, then the prompt text. */
 export function loadPrompt(name: PromptName) {

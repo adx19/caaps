@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Batch, type CheckFile, type Mock, type Taxonomy } from "../../src/lib/schema/index.ts";
-import { q as base } from "../../src/lib/schema/test-fixtures.ts";
-import { buildLoad, uuidFor } from "./load.ts";
+import {
+  Batch,
+  type CheckFile,
+  DBatch,
+  type Mock,
+  type Taxonomy,
+} from "../../src/lib/schema/index.ts";
+import { q as base, dq } from "../../src/lib/schema/test-fixtures.ts";
+import { buildDLoad, buildLoad, uuidFor } from "./load.ts";
 
 const q = (over: Record<string, unknown>) => base({ topic_code: "P2.C01.1", ...over });
 const sid = (n: number) => `P2-B001-Q${String(n).padStart(3, "0")}`;
@@ -183,5 +189,71 @@ describe("buildLoad", () => {
     expect(uuidFor("x")).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
+  });
+});
+
+describe("buildDLoad (descriptive questions)", () => {
+  const dbatch = DBatch.parse({
+    batch_id: "P1-D001",
+    paper: "P1",
+    attempt: "JAN-2027",
+    applicable_from: "JAN-2027",
+    applicable_to: null,
+    prompt_version: "dgen-v1",
+    model: "claude",
+    created_at: "2026-12-21T00:00:00.000Z",
+    questions: [dq(), dq({ local_id: "P1-D001-Q002" }), dq({ local_id: "P1-D001-Q003" })],
+  });
+  const dtax = {
+    paper: "P1",
+    edition: "July, 2024",
+    topics: [{ code: "P1.C02", name: "AS 16", level: "chapter" }],
+  } as Taxonomy;
+  const repaired = dq({ local_id: "P1-D001-Q001", concept: "repaired version" });
+  const dcheckFile = {
+    batch_id: "P1-D001",
+    items: {
+      "P1-D001-Q001": {
+        status: "passed",
+        reason: null,
+        checks_passed: [],
+        checks_failed: [],
+        review: null,
+        replacement: repaired,
+      },
+      "P1-D001-Q002": {
+        status: "held",
+        reason: "x",
+        checks_passed: [],
+        checks_failed: [],
+        review: null,
+      },
+    },
+  } as const;
+
+  it("loads passed questions only, as their checked version, with stable ids and the writer", () => {
+    const rows = buildDLoad({
+      taxonomy: dtax,
+      batches: [{ batch: dbatch, check: dcheckFile as never }],
+    });
+    expect(rows.map((r) => r.local_id)).toEqual(["P1-D001-Q001"]);
+    expect(rows[0]).toMatchObject({
+      id: uuidFor("dquestion:P1-D001-Q001"),
+      paper: "P1",
+      marks: 5,
+      concept: "repaired version",
+      section: null,
+      gen_meta: { batch_id: "P1-D001", writer: "claude", model: "claude" },
+    });
+    expect(rows[0]!.parts).toHaveLength(2);
+    expect(rows[0]).not.toHaveProperty("status");
+  });
+  it("refuses a topic outside the taxonomy", () => {
+    expect(() =>
+      buildDLoad({
+        taxonomy: { ...dtax, topics: [] },
+        batches: [{ batch: dbatch, check: dcheckFile as never }],
+      }),
+    ).toThrow(/P1.C02 is not in the P1 taxonomy/);
   });
 });

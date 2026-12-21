@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { writerOf } from "../models.ts";
+import type { DCheckFile } from "../commands/dcheck.ts";
 import {
   type Batch,
   type CheckFile,
+  type DBatch,
+  DQuestion,
   type Mock,
   Question,
   type Taxonomy,
@@ -133,4 +136,49 @@ export function buildLoad({ taxonomy, batches, mocks }: LoadInput) {
   );
 
   return { topics, cases, questions, mocks: mockRows, mock_items };
+}
+
+/** Rows for the descriptive questions table: passed questions only, as checked (calc answers repaired), never a status. */
+export function buildDLoad({
+  taxonomy,
+  batches,
+}: {
+  taxonomy: Taxonomy;
+  batches: { batch: DBatch; check: DCheckFile | null }[];
+}) {
+  const topicCodes = new Set(taxonomy.topics.map((t) => t.code));
+  return batches.flatMap(({ batch, check }) =>
+    batch.questions.flatMap((q0) => {
+      const s = check?.items[q0.local_id];
+      if (s?.status !== "passed") return [];
+      const q = s.replacement ? DQuestion.parse(s.replacement) : q0;
+      if (!topicCodes.has(q.topic_code))
+        throw new Error(
+          `${q.local_id}: topic ${q.topic_code} is not in the ${taxonomy.paper} taxonomy`,
+        );
+      return [
+        {
+          id: uuidFor(`dquestion:${q.local_id}`),
+          local_id: q.local_id,
+          paper: batch.paper,
+          topic_code: q.topic_code,
+          concept: q.concept,
+          section: q.section ?? null,
+          marks: q.marks,
+          difficulty: q.difficulty,
+          stem: q.stem,
+          parts: q.parts,
+          applicable_from: batch.applicable_from,
+          applicable_to: batch.applicable_to,
+          gen_meta: {
+            batch_id: batch.batch_id,
+            writer: writerOf(batch),
+            model: batch.model,
+            prompt_version: batch.prompt_version,
+            ...(s.review ? { review: s.review } : {}),
+          },
+        },
+      ];
+    }),
+  );
 }

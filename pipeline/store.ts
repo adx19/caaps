@@ -48,6 +48,9 @@ export function contentPaths(contentDir: string) {
     conceptsDir: (paper: string) => path.join(contentDir, "concepts", paper),
     batchesDir: path.join(contentDir, "batches"),
     batch: (id: string) => path.join(contentDir, "batches", `${id}.json`),
+    /** Descriptive (Part II) batches, P1-D001.json; their checks and reports share checks\ and reports\. */
+    dbatchesDir: path.join(contentDir, "dbatches"),
+    dbatch: (id: string) => path.join(contentDir, "dbatches", `${id}.json`),
     genWork: (id: string) => path.join(contentDir, ".work", "gen", id),
     check: (id: string) => path.join(contentDir, "checks", `${id}.json`),
     report: (id: string) => path.join(contentDir, "reports", `${id}.md`),
