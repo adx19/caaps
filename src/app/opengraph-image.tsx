@@ -51,7 +51,7 @@ export default function OpengraphImage() {
       </div>
       <div style={{ display: "flex", flexDirection: "column", alignSelf: "flex-start" }}>
         <div style={{ display: "flex", fontSize: 36, marginTop: 30, paddingBottom: 16 }}>
-          23 questions, 30 marks, 54 minutes
+          23 questions, 30 marks, 54 or 180 minutes
         </div>
         <div style={{ display: "flex", height: 3, background: "#1c2b45" }} />
         <div style={{ display: "flex", height: 3, marginTop: 5, background: "#1c2b45" }} />

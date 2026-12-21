@@ -18,7 +18,7 @@ export default function Home() {
           <h1 id="home-title">Free mock tests for CA Intermediate Group I</h1>
           <p>
             Timed MCQ mocks for Advanced Accounting, Corporate and Other Laws, and Taxation. Each
-            mock: 23 questions, 30 marks, 54 minutes. No negative marking.
+            mock: 23 questions, 30 marks, 54 or 180 minutes. No negative marking.
           </p>
           <p>
             <Link href="/papers" className="button">
