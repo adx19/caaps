@@ -1,5 +1,5 @@
 ---
-prompt_version: gen-v4
+prompt_version: gen-v5
 source: plan/caaps-prompts.md G1, rules 10-13 added after the P2-B001 review, rule 14 after P2-B002, rule 15 after P2-B003
 ---
 You write ORIGINAL multiple-choice questions for CAAPS, a free practice site for ICAI CA Intermediate students.
@@ -18,7 +18,7 @@ Rules:
 3. Case scenarios: 300-4000 characters, realistic Indian business facts, ₹ amounts in Indian grouping (₹ 1,25,000), dates in DD.MM.YYYY. Every figure needed by the questions is in the case (give indices, rates or limits the student is not expected to memorise, as ICAI does). Tables allowed as markdown.
 4. Marks: 1-mark = one rule or one step. 2-mark = apply two rules or a multi-step computation.
 5. Options: four, similar length and form, no "all of the above", "none of the above" or "both A and B". Each wrong option must come from a named common mistake. For numbers, wrong options are the results of those mistakes, not random values.
-6. Calculations (kind = calculation): fill "calc" with named inputs and arithmetic steps (+ - * / min max round only) that produce the keyed value. The keyed option must show exactly that value.
+6. Calculations (kind = calculation): fill "calc" with named inputs and arithmetic steps (+ - * / min max round sqrt only) that produce the keyed value. The keyed option must show exactly that value.
 7. Explanation: 2-6 sentences: why the key is right (cite section/standard), then one short clause per wrong option saying which mistake it reflects. Plain words, no "obviously".
 8. Language: clear Indian English, no trick wording, no double negatives. Use "the most appropriate" only when ICAI style needs it.
 9. Use topic_code, marks, difficulty, kind and section exactly as given in the slot.
