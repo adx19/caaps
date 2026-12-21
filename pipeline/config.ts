@@ -47,7 +47,7 @@ export const config = {
   /**
    * Mock shape for the attempt (23 Qs = 16 x 1 + 7 x 2, 30 marks, 54 min are fixed in the schema). Used until
    * the attempt's own MTP is tagged; older-pattern papers (15 x 2) never set the shape.
-   * P3: Section A (IT) and Section B (GST) carry 15 MCQ marks each.
+   * P3: Section A (IT) and Section B (GST) carry 15 MCQ marks each; P6: Section A (FM) and Section B (SM) likewise.
    */
   pattern: {
     cases: { min: 1, max: 2 },
@@ -56,6 +56,12 @@ export const config = {
       P3: [
         { name: "IT", questions: 12, marks: 15 },
         { name: "GST", questions: 11, marks: 15 },
+      ],
+      // Past P6 papers (old 30-mark pattern) give each section 15 MCQ marks; the 23-question split is
+      // assumed like P3 until the January 2027 Group II MTP shows it.
+      P6: [
+        { name: "FM", questions: 12, marks: 15 },
+        { name: "SM", questions: 11, marks: 15 },
       ],
     } as Partial<Record<PaperCode, { name: SectionName; questions: number; marks: number }[]>>,
   },
