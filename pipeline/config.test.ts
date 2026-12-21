@@ -7,7 +7,10 @@ describe("papers", () => {
     expect(PaperCode.options.map(groupOf)).toEqual([1, 1, 1, 2, 2, 2]);
   });
   it("sets up every paper, P6 with its FM and SM initial pages", () => {
-    for (const p of PaperCode.options) expect(paperConfig(p).dir).toMatch(/^P\d-/);
+    for (const p of PaperCode.options) {
+      expect(paperConfig(p).dir).toMatch(/^P\d-/);
+      expect(paperConfig(p).name.length).toBeGreaterThan(5);
+    }
     expect(paperConfig("P6").sectionFiles?.map((f) => f.section)).toEqual(["FM", "FM", "SM"]);
     expect(paperConfig("P5").rtpCorrigendum).toBe("RTP-Jan-2027-corrigendum.pdf");
   });

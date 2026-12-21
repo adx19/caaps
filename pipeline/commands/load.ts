@@ -10,17 +10,11 @@ import {
 } from "../../src/lib/schema/index.ts";
 import { buildDLoad, buildLoad, buildPart2Rows } from "../lib/load.ts";
 import { exists, list, readJson } from "../store.ts";
-import { groupOf } from "../config.ts";
+import { groupOf, paperConfig } from "../config.ts";
 import { readCheck } from "./check.ts";
 import type { Ctx } from "./context.ts";
 import { DCheckFile } from "./dcheck.ts";
 import { paperBatchIds } from "./gen.ts";
-
-const PAPERS: Partial<Record<PaperCode, string>> = {
-  P1: "Advanced Accounting",
-  P2: "Corporate and Other Laws",
-  P3: "Taxation",
-};
 
 /**
  * Loads a paper into Supabase. Safe to re-run daily: taxonomy and blueprint are upserted, but questions,
@@ -32,8 +26,7 @@ export async function load(ctx: Ctx, paper: PaperCode) {
     throw new Error(
       "NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY must be set for load (see .env.example)",
     );
-  const name = PAPERS[paper];
-  if (!name) throw new Error(`${paper} is not in v1`);
+  const { name } = paperConfig(paper);
 
   const taxonomy = readJson(ctx.paths.taxonomy(paper), Taxonomy);
   const blueprint = readJson(ctx.paths.blueprint(paper), Blueprint);
