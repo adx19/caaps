@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { arrange, timerView } from "../../../lib/mock.ts";
@@ -19,9 +20,19 @@ type Props = {
   items: AttemptItemRow[];
   questions: StudentQuestionRow[];
   cases: StudentCaseRow[];
+  /** A full-paper mock: Part II is on its own page, on the same timer. */
+  part2?: boolean;
 };
 
-export function MockRunner({ attemptId, deadline, serverNow, items, questions, cases }: Props) {
+export function MockRunner({
+  attemptId,
+  deadline,
+  serverNow,
+  items,
+  questions,
+  cases,
+  part2 = false,
+}: Props) {
   const router = useRouter();
   const supabase = useMemo(() => supabaseBrowser(), []);
   const order = useMemo(() => arrange(items, questions), [items, questions]);
@@ -145,6 +156,7 @@ export function MockRunner({ attemptId, deadline, serverNow, items, questions, c
           {answered}/{order.length} answered
         </span>
         {saving > 0 && <span className="saving">Saving…</span>}
+        {part2 && <Link href={`/write/${attemptId}`}>Part II: write answers</Link>}
         {/* Said once, politely, when the timer turns brass; the timer itself never flashes. */}
         <span className="visually-hidden" aria-live="polite">
           {timer.brass && !timer.over ? "5 minutes left." : ""}

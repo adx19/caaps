@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { Working } from "../working.ts";
+import { DPart, DPoint } from "./descriptive.ts";
 
 /** Rows the app reads from Supabase, validated where they enter. */
 export const PaperRow = z.object({ code: z.string(), name: z.string() });
@@ -14,6 +15,9 @@ export const AttemptRow = z.object({
   submit_reason: z.enum(["user", "deadline"]).nullable(),
   score: z.number().nullable(),
   max_score: z.number(),
+  mode: z.enum(["mock", "practice", "dpractice"]),
+  /** A full-paper mock: Part II joins the MCQs. */
+  part2: z.boolean(),
 });
 export type AttemptRow = z.infer<typeof AttemptRow>;
 export const AttemptItemRow = z.object({
@@ -69,3 +73,51 @@ export const ReportForm = z.object({
   reason: z.enum(Object.keys(REPORT_REASONS) as [keyof typeof REPORT_REASONS]),
   note: z.string().trim().max(500).optional(),
 });
+
+/** Descriptive (Part II) questions of an attempt. The model answer comes only from dquestion_review. */
+export const DItemRow = z.object({
+  position: z.number().int(),
+  dquestion_id: z.guid(),
+  typed: z.string(),
+  revealed_at: z.string().nullable(),
+  ticks: z.array(z.string()),
+  self_marks: z.number().nullable(),
+});
+export type DItemRow = z.infer<typeof DItemRow>;
+export const StudentDQuestionRow = z.object({
+  id: z.guid(),
+  section: z.string().nullable(),
+  marks: z.number().int(),
+  stem: z.string(),
+  parts: z.array(z.object({ label: z.string().nullable(), marks: z.number(), stem: z.string() })),
+});
+export type StudentDQuestionRow = z.infer<typeof StudentDQuestionRow>;
+export const ModelAnswer = z.array(DPart);
+export type ModelAnswer = z.infer<typeof ModelAnswer>;
+export const DReviewRow = z.object({ position: z.number().int(), parts: ModelAnswer });
+export const DChapterRow = z.object({
+  chapter: z.string(),
+  title: z.string(),
+  questions: z.number().int(),
+});
+
+/** One entry of My error log (view my_error_log). */
+export const ErrorLogRow = z.object({
+  id: z.guid(),
+  kind: z.enum(["mcq", "descriptive", "ai_feedback"]),
+  created_at: z.string(),
+  revised_at: z.string().nullable(),
+  paper: z.string(),
+  mode: z.enum(["mock", "practice", "dpractice"]),
+  topic_code: z.string().nullable(),
+  stem: z.string().nullable(),
+  options: z.array(z.string()).length(4).nullable(),
+  chosen: z.number().int().min(0).max(3).nullable(),
+  correct_index: z.number().int().min(0).max(3).nullable(),
+  explanation: z.string().nullable(),
+  calc: Working,
+  part: DPart.omit({ answer: true }).nullable(),
+  point: DPoint.nullable(),
+  note: z.string().nullable(),
+});
+export type ErrorLogRow = z.infer<typeof ErrorLogRow>;

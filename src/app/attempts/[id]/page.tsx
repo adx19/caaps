@@ -51,6 +51,7 @@ export default async function Attempt({ params }: { params: Promise<{ id: string
       items={items}
       questions={questions}
       cases={cases}
+      part2={attempt.part2}
     />
   );
 }

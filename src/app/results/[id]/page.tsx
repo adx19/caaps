@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
+import { part2Total } from "../../../lib/descriptive.ts";
 import { arrange } from "../../../lib/mock.ts";
 import { topicAccuracy } from "../../../lib/results.ts";
 import {
   AttemptRow,
+  DItemRow,
   REPORT_REASONS,
   ReviewItemRow,
   ReviewKeyRow,
   ReviewQuestionRow,
   StudentCaseRow,
+  StudentDQuestionRow,
   TopicTitleRow,
 } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
@@ -88,6 +91,33 @@ export default async function Result({ params }: { params: Promise<{ id: string 
       .parse(r ?? [])
       .map((x) => x.question_id),
   );
+  // A full-paper mock: Part II is self-marked; ICAI's choice rule decides which questions count.
+  let part2: ReturnType<typeof part2Total> | null = null;
+  if (a.part2) {
+    const [{ data: di }, { data: dq }] = await Promise.all([
+      supabase
+        .from("attempt_ditems")
+        .select("position, dquestion_id, typed, revealed_at, ticks, self_marks")
+        .eq("attempt_id", id)
+        .order("position"),
+      supabase.from("student_dquestions").select("id, section, marks, stem, parts"),
+    ]);
+    const dById = new Map(
+      z
+        .array(StudentDQuestionRow)
+        .parse(dq ?? [])
+        .map((x) => [x.id, x]),
+    );
+    part2 = part2Total(
+      z
+        .array(DItemRow)
+        .parse(di ?? [])
+        .flatMap((x) => {
+          const d = dById.get(x.dquestion_id);
+          return d ? [{ marks: d.marks, section: d.section, self_marks: x.self_marks }] : [];
+        }),
+    );
+  }
   const minutes = Math.round((Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60_000);
   // 54 or 180 minutes, the timer the student chose for this mock.
   const limit = a.deadline_at
@@ -105,6 +135,27 @@ export default async function Result({ params }: { params: Promise<{ id: string 
         Time used: {Math.min(minutes, limit)} of {limit} min
         {a.submit_reason === "deadline" ? " (submitted at the time limit)" : ""}
       </p>
+      {part2 && (
+        <section aria-labelledby="full-paper" className="full-paper">
+          <h2 id="full-paper">Full paper</h2>
+          <p className="figures">
+            Part I: {a.score} / {a.max_score}
+          </p>
+          <p className="figures">
+            Part II: {part2.scored} / {part2.max}
+            {part2.unmarked
+              ? ` (${part2.unmarked} ${part2.unmarked === 1 ? "question" : "questions"} not marked yet)`
+              : ""}
+          </p>
+          <p className="figures">
+            Total: {a.score + part2.scored} / {a.max_score + part2.max}
+          </p>
+          <p>
+            Part II counts your compulsory questions and your best answers among the rest, as in the
+            exam. <Link href={`/write/${id}`}>Mark Part II</Link>
+          </p>
+        </section>
+      )}
 
       <h2>Topic accuracy</h2>
       <table className="ledger">

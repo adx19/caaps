@@ -21,6 +21,33 @@ export async function startMock(mockId: string, form: FormData) {
   redirect(`/attempts/${Id.parse(data)}`);
 }
 
+/** The full paper: Part I MCQs and Part II on one 180-minute timer. */
+export async function startFullMock(mockId: string) {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc("start_attempt", {
+    p_mock: Id.parse(mockId),
+    p_minutes: 180,
+    p_full: true,
+  });
+  if (error) throw new Error("Could not start the mock. Please try again.");
+  redirect(`/attempts/${Id.parse(data)}`);
+}
+
+/** Answer writing practice: up to 5 descriptive questions of one chapter. */
+export async function startDPractice(paper: string, chapter: string) {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc("start_dpractice", {
+    p_paper: paper,
+    p_chapter: z
+      .string()
+      .regex(/^[A-Z]\d\.C\d{2}$/)
+      .parse(chapter),
+  });
+  if (error?.message.includes("no questions to practise")) redirect(`/papers/${paper}?write=none`);
+  if (error) throw new Error("Could not start answer writing practice. Please try again.");
+  redirect(`/write/${Id.parse(data)}`);
+}
+
 /** Draws a practice set; a paper with no questions yet comes back with a notice. */
 export async function startPractice(paper: string, form: FormData) {
   const supabase = await supabaseServer();

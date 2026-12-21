@@ -2,9 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
-import { MockRow, PaperRow } from "../../../lib/schema/app.ts";
+import { DChapterRow, MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
-import { startMock, startPractice, startRandomMock } from "./actions.ts";
+import {
+  startDPractice,
+  startFullMock,
+  startMock,
+  startPractice,
+  startRandomMock,
+} from "./actions.ts";
 import { Motif } from "../../motif.tsx";
 import { SignInPrompt } from "../../sign-in-prompt.tsx";
 
@@ -32,10 +38,10 @@ export default async function Paper({
   searchParams,
 }: {
   params: Promise<{ paper: string }>;
-  searchParams: Promise<{ random?: string; practice?: string }>;
+  searchParams: Promise<{ random?: string; practice?: string; write?: string }>;
 }) {
   const { paper } = await params;
-  const { random, practice } = await searchParams;
+  const { random, practice, write } = await searchParams;
   const supabase = await supabaseServer();
   const { data: claims } = await supabase.auth.getClaims();
   const { data: p } = await supabase
@@ -56,11 +62,24 @@ export default async function Paper({
       </>
     );
 
-  const [{ data: m }, { data: a }, { data: h }] = await Promise.all([
+  const [{ data: m }, { data: a }, { data: h }, { data: d }, { data: ch }] = await Promise.all([
     supabase.from("mocks").select("id, number, title").eq("paper", paper).order("number"),
     supabase.from("attempts").select("id, mock_id, submitted_at").eq("paper", paper),
     supabase.from("paused_mocks").select("mock_id"),
+    supabase.from("mock_ditems").select("mock_id"),
+    supabase
+      .from("dquestion_chapters")
+      .select("chapter, title, questions")
+      .eq("paper", paper)
+      .order("chapter"),
   ]);
+  const full = new Set(
+    z
+      .array(z.object({ mock_id: z.guid() }))
+      .parse(d ?? [])
+      .map((x) => x.mock_id),
+  );
+  const chapters = z.array(DChapterRow).parse(ch ?? []);
   const mocks = z.array(MockRow).parse(m ?? []);
   const attempts = z
     .array(
@@ -113,26 +132,39 @@ export default async function Paper({
                 {paused.has(mock.id) && status(mock.id) !== "In progress" ? (
                   <span className="mock-status">Paused: a reported question is being checked.</span>
                 ) : (
-                  <form action={startMock.bind(null, mock.id)} className="q-actions">
-                    {status(mock.id) === "In progress" ? (
-                      <button type="submit" className="button button-quiet">
-                        Resume
-                      </button>
-                    ) : (
-                      TIMERS.map((t) => (
-                        <button
-                          key={t}
-                          type="submit"
-                          name="minutes"
-                          value={t}
-                          className="button button-quiet"
-                          aria-label={`Start: ${t} min, ${mock.title}`}
-                        >
-                          Start: {t} min
+                  <div className="q-actions">
+                    <form action={startMock.bind(null, mock.id)} className="q-actions">
+                      {status(mock.id) === "In progress" ? (
+                        <button type="submit" className="button button-quiet">
+                          Resume
                         </button>
-                      ))
+                      ) : (
+                        TIMERS.map((t) => (
+                          <button
+                            key={t}
+                            type="submit"
+                            name="minutes"
+                            value={t}
+                            className="button button-quiet"
+                            aria-label={`Start: ${t} min, ${mock.title}`}
+                          >
+                            Start: {t} min
+                          </button>
+                        ))
+                      )}
+                    </form>
+                    {full.has(mock.id) && status(mock.id) !== "In progress" && (
+                      <form action={startFullMock.bind(null, mock.id)}>
+                        <button
+                          type="submit"
+                          className="button button-quiet"
+                          aria-label={`Full paper: 180 min, ${mock.title}`}
+                        >
+                          Full paper: 180 min
+                        </button>
+                      </form>
                     )}
-                  </form>
+                  </div>
                 )}
               </li>
             ))}
@@ -163,6 +195,34 @@ export default async function Paper({
       )}
       {practice === "nocases" && (
         <p role="status">Case scenarios for this paper are being prepared.</p>
+      )}
+      <h2>Answer writing practice</h2>
+      <p>
+        Descriptive questions like Part II of the exam, by chapter. Write in your own answer booklet
+        (typing is optional), then show the model answer and tick the points you earned.
+      </p>
+      {chapters.length ? (
+        <ul className="mock-list">
+          {chapters.map((c) => (
+            <li key={c.chapter}>
+              <span>{c.title}</span>
+              <form action={startDPractice.bind(null, paper, c.chapter)}>
+                <button
+                  type="submit"
+                  className="button button-quiet"
+                  aria-label={`Write answers: ${c.title}`}
+                >
+                  Write answers
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Descriptive questions for this paper are being prepared.</p>
+      )}
+      {write === "none" && (
+        <p role="status">Descriptive questions for this chapter are being prepared.</p>
       )}
       <p>
         <Link href="/papers">All papers</Link>

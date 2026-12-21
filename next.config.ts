@@ -22,7 +22,14 @@ const config: NextConfig = {
         headers: securityHeaders(supabaseUrl, process.env.NODE_ENV === "production"),
       },
       // A student's own attempts and results stay out of search results.
-      ...["/attempts/:path*", "/practice/:path*", "/results", "/results/:path*"].map((source) => ({
+      ...[
+        "/attempts/:path*",
+        "/practice/:path*",
+        "/write/:path*",
+        "/errors",
+        "/results",
+        "/results/:path*",
+      ].map((source) => ({
         source,
         headers: [{ key: "X-Robots-Tag", value: "noindex" }],
       })),

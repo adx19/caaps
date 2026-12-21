@@ -23,6 +23,30 @@ const CALC = {
     tolerance: 0.5,
   },
 };
+/** Descriptive questions: 1-2 are mock 1's Part II (X5), 3-4 are X4 answer writing practice. */
+const dqid = (n: number) => `e2e00000-0000-4000-8000-0000000004${String(n).padStart(2, "0")}`;
+/** Each descriptive question: 5 marks; (a) 3 marks in two points (2 + 1), (b) 2 marks in one point. */
+const D_PARTS = [
+  {
+    label: "(a)",
+    marks: 3,
+    stem: "State the rule.",
+    answer: [
+      { text: "The ==asset is recognised== at cost.", marks: 2, key: "Recognition at cost" },
+      {
+        text: "Cost includes ==directly attributable costs==.",
+        marks: 1,
+        key: "Attributable costs",
+      },
+    ],
+  },
+  {
+    label: "(b)",
+    marks: 2,
+    stem: "Work out the cost.",
+    answer: [{ text: "Cost is ==₹ 15,000==.", marks: 2, key: "Correct cost", calc: CALC.calc }],
+  },
+];
 const pqid = (n: number) => `e2e00000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
 
 export default async function globalSetup() {
@@ -145,5 +169,28 @@ export default async function globalSetup() {
         applicable_from: "JAN-2027",
       })),
     ),
+  );
+
+  await ok(
+    db.from("dquestions").upsert(
+      [1, 2, 3, 4].map((n) => ({
+        id: dqid(n),
+        local_id: `X-E2E-D${n}`,
+        paper: n <= 2 ? PAPER : PRACTICE_PAPER,
+        topic_code: n <= 2 ? `${PAPER}.C01` : `${PRACTICE_PAPER}.C01`,
+        concept: "test",
+        marks: 5,
+        difficulty: "medium",
+        stem: `Descriptive question ${n}.\n| Item | Amount |\n| Fee | 1,000 |`,
+        parts: D_PARTS,
+        applicable_from: "JAN-2027",
+      })),
+    ),
+  );
+  await ok(
+    db.from("mock_ditems").upsert([
+      { mock_id: MOCK_ID, position: 1, dquestion_id: dqid(1) },
+      { mock_id: MOCK_ID, position: 2, dquestion_id: dqid(2) },
+    ]),
   );
 }
