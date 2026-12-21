@@ -10,22 +10,37 @@ export function topicsFromChapters(
   paper: string,
   parts: { section?: SectionName; chapters: Chapter[] }[],
 ) {
-  const topics: Taxonomy["topics"] = [];
+  type Entry = { code: string; name: string; section?: SectionName; units: Map<number, string> };
+  const chapters: Entry[] = [];
+  /** Chapters of earlier files, by section and printed number: a later file listing one again is the same. */
+  const earlier = new Map<string, Entry>();
   let last = 0;
   for (const part of parts) {
+    const seen: [string, Entry][] = [];
     for (const c of part.chapters) {
-      last = c.number > last ? c.number : last + 1;
-      const code = `${paper}.C${String(last).padStart(2, "0")}`;
-      const section = part.section ? { section: part.section } : {};
-      topics.push({ code, name: c.name.trim(), level: "chapter", ...section });
-      for (const u of c.units)
-        topics.push({
-          code: `${code}.${u.number}`,
-          name: u.name.trim(),
-          level: "unit",
-          ...section,
-        });
+      const key = `${part.section ?? ""}|${c.number}`;
+      let e = earlier.get(key);
+      if (!e) {
+        last = c.number > last ? c.number : last + 1;
+        e = {
+          code: `${paper}.C${String(last).padStart(2, "0")}`,
+          name: c.name.trim(),
+          ...(part.section ? { section: part.section } : {}),
+          units: new Map(),
+        };
+        chapters.push(e);
+      }
+      for (const u of c.units) if (!e.units.has(u.number)) e.units.set(u.number, u.name.trim());
+      seen.push([key, e]);
     }
+    for (const [key, e] of seen) if (!earlier.has(key)) earlier.set(key, e);
+  }
+  const topics: Taxonomy["topics"] = [];
+  for (const e of chapters) {
+    const section = e.section ? { section: e.section } : {};
+    topics.push({ code: e.code, name: e.name, level: "chapter", ...section });
+    for (const [n, name] of e.units)
+      topics.push({ code: `${e.code}.${n}`, name, level: "unit", ...section });
   }
   return topics;
 }

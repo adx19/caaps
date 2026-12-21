@@ -22,6 +22,25 @@ describe("topicsFromChapters", () => {
       "P2.C15",
     ]);
   });
+  it("merges a chapter that a later file of the same section lists again (module files repeat the contents)", () => {
+    const topics = topicsFromChapters("P6", [
+      { section: "FM", chapters: [ch(1), ch(2)] },
+      { section: "FM", chapters: [ch(1), ch(2, [1, 2])] },
+      { section: "SM", chapters: [ch(1)] },
+    ]);
+    expect(topics.map((t) => `${t.code}:${t.section}`)).toEqual([
+      "P6.C01:FM",
+      "P6.C02:FM",
+      "P6.C02.1:FM",
+      "P6.C02.2:FM",
+      "P6.C03:SM",
+    ]);
+    expect(
+      topicsFromChapters("P4", [{ chapters: [ch(1)] }, { chapters: [ch(1, [1])] }]).map(
+        (t) => t.code,
+      ),
+    ).toEqual(["P4.C01", "P4.C01.1"]);
+  });
   it("numbers a second section after the first and tags sections", () => {
     const topics = topicsFromChapters("P3", [
       { section: "IT", chapters: [ch(1), ch(2)] },
