@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { PaperCode } from "../src/lib/schema/index.ts";
 import { check, approve, retire } from "./commands/check.ts";
 import { dapprove, dcheck } from "./commands/dcheck.ts";
+import { recheck } from "./commands/recheck.ts";
 import { makeContext, quota } from "./commands/context.ts";
 import { gen, slots } from "./commands/gen.ts";
 import { load } from "./commands/load.ts";
@@ -19,6 +20,8 @@ const USAGE = `Usage (pnpm <command> ...):
   slots     --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
             (prints the next batch's planned slots as JSON, for a batch written in the batch format with model "claude")
   check     --batch P2-B001 (MCQs) or P1-D001 (descriptive)
+  recheck   --paper P1|P2|P3 (passed questions only flash-lite saw, re-checked blind by 3.6/3.8-flash while quota lasts;
+            a failure is reported and hidden like a student report)
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
 retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
   mocks     --paper P1|P2|P3 --count <named mocks>
@@ -98,6 +101,9 @@ try {
     case "check":
       if (batchId().includes("-D")) await dcheck(ctx, batchId());
       else await check(ctx, batchId());
+      break;
+    case "recheck":
+      await recheck(ctx, paper());
       break;
     case "approve":
       if (batchId().includes("-D")) dapprove(ctx, batchId(), idList());

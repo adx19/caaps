@@ -40,6 +40,20 @@ describe("formatReports", () => {
     );
   });
 
+  it("names a failed re-check as the checker's report", () => {
+    const rows = OpenReports.parse([
+      {
+        local_id: "P3-B001-Q004",
+        paper: "P3",
+        reports: 1,
+        reasons: ["recheck_failed"],
+        notes: ["gemini-3.6-flash: blind verifier answered B, key is A"],
+        paused_mocks: ["P3 Mock 1"],
+      },
+    ]);
+    expect(formatReports(rows)).toContain("P3-B001-Q004 (P3): 1 report: Re-check failed x1");
+  });
+
   it("refuses rows that do not match the database's shape", () => {
     expect(() => OpenReports.parse([{ local_id: "x", reports: "1" }])).toThrow();
   });

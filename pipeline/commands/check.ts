@@ -21,8 +21,8 @@ import type { Ctx } from "./context.ts";
 import { genPrompt, loadConcepts, paperBatchIds, type Slot, toQuestion } from "./gen.ts";
 
 /** A question as the checkers see it; outline = its chapter in the taxonomy, for V1's syllabus test. */
-type Item = { q: Question; scenario: string | null; outline?: string };
-const itemsOf = (b: Batch): Item[] => [
+export type Item = { q: Question; scenario: string | null; outline?: string };
+export const itemsOf = (b: Batch): Item[] => [
   ...b.cases.flatMap((c) => c.questions.map((q) => ({ q, scenario: c.scenario }))),
   ...b.standalone.map((q) => ({ q, scenario: null })),
 ];

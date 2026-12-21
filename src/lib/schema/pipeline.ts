@@ -131,6 +131,15 @@ export const CheckFile = z.object({
       explanation: z
         .object({ ok: z.boolean(), note: z.string().nullable(), rewritten: z.boolean() })
         .optional(),
+      /** Later re-check by the extra checkers (`pnpm recheck`): their verdicts, and whether it failed and was reported. */
+      recheck: z
+        .object({
+          checks: z.array(z.object({ model: z.string(), v: VerifierResult })),
+          failed: z.boolean(),
+          reason: z.string().nullable(),
+          reported: z.boolean(),
+        })
+        .optional(),
       /** Replacement question JSON when regenerated (validated as Question on read). */
       replacement: z.unknown().optional(),
     }),
