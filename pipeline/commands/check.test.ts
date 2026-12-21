@@ -77,8 +77,9 @@ describe("verifyMany (V1 batching)", () => {
       },
     };
     await verifyMany(transport, "P2", [{ q: Question.parse(q()), scenario: null, outline: "x" }]);
-    const props = (sent[0]!.jsonSchema as { properties: { results: { items: { properties: object } } } })
-      .properties.results.items.properties;
+    const props = (
+      sent[0]!.jsonSchema as { properties: { results: { items: { properties: object } } } }
+    ).properties.results.items.properties;
     const keys = Object.keys(props);
     expect(keys.indexOf("working")).toBeLessThan(keys.indexOf("answer"));
     expect(sent[0]!.prompt).toMatch(/working: "max 80 words",\s*answer:/);
