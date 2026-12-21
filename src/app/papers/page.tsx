@@ -10,6 +10,8 @@ export default function Papers() {
       <Motif kind="ledger" />
       <h1>Group I papers</h1>
       <PaperCards />
+      <h2>Group II papers</h2>
+      <PaperCards group={2} label="Group II papers" />
     </>
   );
 }

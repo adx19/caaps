@@ -2,11 +2,18 @@ import Link from "next/link";
 import * as z from "zod";
 import { supabaseServer } from "../lib/supabase/server.ts";
 
-const PAPERS = [
-  { code: "P1", name: "Advanced Accounting" },
-  { code: "P2", name: "Corporate and Other Laws" },
-  { code: "P3", name: "Taxation" },
-] as const;
+const PAPERS = {
+  1: [
+    { code: "P1", name: "Advanced Accounting" },
+    { code: "P2", name: "Corporate and Other Laws" },
+    { code: "P3", name: "Taxation" },
+  ],
+  2: [
+    { code: "P4", name: "Cost and Management Accounting" },
+    { code: "P5", name: "Auditing and Ethics" },
+    { code: "P6", name: "Financial Management and Strategic Management" },
+  ],
+} as const;
 
 const Counts = z.array(z.object({ paper: z.string(), ready: z.number().int() }));
 
@@ -21,12 +28,18 @@ async function mockCounts() {
   return new Map(Counts.parse(data ?? []).map((c) => [c.paper, c.ready]));
 }
 
-/** The three Group I papers as ledger cards, on the home and papers pages. */
-export async function PaperCards() {
+/** A group's three papers as ledger cards: Group I on the home and papers pages, Group II on the papers page. */
+export async function PaperCards({
+  group = 1,
+  label = "Papers",
+}: {
+  group?: 1 | 2;
+  label?: string;
+}) {
   const counts = await mockCounts();
   return (
-    <ul className="paper-cards" aria-label="Papers">
-      {PAPERS.map((p) => {
+    <ul className="paper-cards" aria-label={label}>
+      {PAPERS[group].map((p) => {
         const ready = counts.get(p.code);
         const body = (
           <>

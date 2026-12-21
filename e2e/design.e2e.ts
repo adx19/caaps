@@ -14,7 +14,7 @@ test("the home page says what CAAPS is and how its questions are made", async ({
   await expect(sample).toContainText("CAAPS score");
   await expect(sample).toContainText("21 / 30");
 
-  const papers = main.getByRole("list", { name: "Papers" }).getByRole("listitem");
+  const papers = main.getByRole("list", { name: "Papers", exact: true }).getByRole("listitem");
   await expect(papers).toHaveCount(3);
   await expect(papers.nth(0)).toContainText("Advanced Accounting");
   await expect(papers.nth(1)).toContainText("Corporate and Other Laws");
@@ -182,12 +182,32 @@ test("under reduced motion the background starts paused", async ({ page }) => {
 
 test("the papers page lists P1, P2 and P3 as cards that open the paper", async ({ page }) => {
   await page.goto("/papers");
-  const cards = page.getByRole("main").getByRole("list", { name: "Papers" }).getByRole("listitem");
+  const cards = page
+    .getByRole("main")
+    .getByRole("list", { name: "Papers", exact: true })
+    .getByRole("listitem");
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(0)).toContainText("Being prepared");
   await cards.nth(0).getByRole("link").click();
   await page.waitForURL("/papers/P1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("P1: Advanced Accounting");
+});
+
+test("the papers page lists the Group II papers P4, P5 and P6 under their own heading", async ({
+  page,
+}) => {
+  await page.goto("/papers");
+  await expect(page.getByRole("heading", { level: 2, name: "Group II papers" })).toBeVisible();
+  const cards = page
+    .getByRole("main")
+    .getByRole("list", { name: "Group II papers" })
+    .getByRole("listitem");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toContainText("Cost and Management Accounting");
+  await expect(cards.nth(1)).toContainText("Auditing and Ethics");
+  await expect(cards.nth(2)).toContainText("Financial Management and Strategic Management");
+  // The local stack has no Group II papers loaded.
+  await expect(cards.nth(0)).toContainText("Being prepared");
 });
 
 test("signed-out visitors get the sign-in button on the results page", async ({ page }) => {
