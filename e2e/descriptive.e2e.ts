@@ -51,6 +51,41 @@ test("answer writing practice: write, show the model answer, tick the points ear
   await expect(entries.first().getByRole("button", { name: "Mark not revised" })).toBeVisible();
 });
 
+test("AI feedback (beta): consent before the first upload, a photo only, never in a test run's Gemini", async ({
+  page,
+  student: _signedIn,
+}) => {
+  await page.goto(`/papers/${PRACTICE_PAPER}`);
+  await page.getByRole("button", { name: "Write answers: Practice topic" }).click();
+  await page.waitForURL(/\/write\//);
+  const panel = page.getByRole("region", { name: "AI feedback (beta)" });
+  await expect(panel).toContainText("It can be wrong: it is feedback, not marks.");
+  await expect(panel.getByRole("status")).toHaveText("Uploads left today: 5 of 5.");
+  const send = panel.getByRole("button", { name: "Get AI feedback" });
+  await expect(send).toBeDisabled();
+
+  // A 1x1 PNG stands in for the photo of a handwritten answer.
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  await panel.getByLabel("Photo of your answer").setInputFiles({
+    name: "answer.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await expect(send).toBeDisabled();
+  await panel.getByRole("checkbox", { name: /Google may use my uploads/ }).check();
+  await send.click();
+  // The test server has no Gemini key: nothing is sent and no upload is used, but the consent is saved.
+  await expect(panel.getByRole("alert")).toHaveText("AI feedback is not available yet.");
+  await expect(panel.getByRole("status")).toHaveText("Uploads left today: 5 of 5.");
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "AI feedback (beta)" }).getByRole("checkbox"),
+  ).toHaveCount(0);
+});
+
 test("full-paper mock: Part I and Part II on one timer, Part II self-marked, total out of the paper", async ({
   page,
   db,
@@ -69,6 +104,8 @@ test("full-paper mock: Part I and Part II on one timer, Part II self-marked, tot
 
   await page.getByRole("link", { name: "Part II: write answers" }).click();
   await page.waitForURL(`/write/${id}`);
+  // AI feedback is for answer writing practice only, never in a mock.
+  await expect(page.getByRole("region", { name: "AI feedback (beta)" })).toHaveCount(0);
   await expect(page.getByRole("timer")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Question 1 \(a\)/);
   await expect(page.getByRole("button", { name: "Show model answer" })).toHaveCount(0);

@@ -7,7 +7,9 @@ import { timerView } from "../../../lib/mock.ts";
 import type { DItemRow, ModelAnswer, StudentDQuestionRow } from "../../../lib/schema/app.ts";
 import { KeyWords, StemText, marksText } from "../../doc-text.tsx";
 import { WorkingTable } from "../../working-table.tsx";
+import type { FeedbackResult } from "../../../lib/feedback.ts";
 import { revealAnswer, saveTicks, saveTyped } from "./actions.ts";
+import { FeedbackPanel } from "./feedback.tsx";
 
 export type WriterItem = DItemRow & { question: StudentDQuestionRow; answer: ModelAnswer | null };
 
@@ -19,11 +21,21 @@ type Props = {
   deadline: number | null;
   serverNow: number;
   items: WriterItem[];
+  /** AI feedback (beta), in practice only: consent, uploads left today, the latest feedback per position. */
+  feedback?: { agreed: boolean; left: number; results: Record<number, FeedbackResult> };
 };
 
 const ZOOMS = [0.875, 1, 1.125, 1.25, 1.5, 1.75] as const;
 
-export function Writer({ attemptId, paper, mode, deadline, serverNow, items: initial }: Props) {
+export function Writer({
+  attemptId,
+  paper,
+  mode,
+  deadline,
+  serverNow,
+  items: initial,
+  feedback,
+}: Props) {
   const router = useRouter();
   const [items, setItems] = useState(initial);
   const [index, setIndex] = useState(0);
@@ -32,6 +44,9 @@ export function Writer({ attemptId, paper, mode, deadline, serverNow, items: ini
     () => new Map(initial.map((it) => [it.position, new Set(it.ticks)])),
   );
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(feedback?.agreed ?? false);
+  const [left, setLeft] = useState(feedback?.left ?? 0);
+  const [results, setResults] = useState(feedback?.results ?? {});
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(serverNow);
   const offset = useRef(0);
@@ -179,6 +194,20 @@ export function Writer({ attemptId, paper, mode, deadline, serverNow, items: ini
             onBlur={() => flush.current()}
           />
         </label>
+
+        {mode === "practice" && feedback && (
+          <FeedbackPanel
+            key={item.position}
+            attemptId={attemptId}
+            position={item.position}
+            agreed={agreed}
+            onAgreed={() => setAgreed(true)}
+            left={left}
+            onLeft={setLeft}
+            result={results[item.position] ?? null}
+            onResult={(r) => setResults((all) => ({ ...all, [item.position]: r }))}
+          />
+        )}
 
         {mode === "practice" && !item.answer && (
           <div className="q-actions">

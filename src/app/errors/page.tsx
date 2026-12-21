@@ -123,7 +123,7 @@ export default async function Errors({
                   <WorkingTable calc={x.calc} />
                 </>
               )}
-              {x.kind === "descriptive" && x.point && (
+              {(x.kind === "descriptive" || x.kind === "ai_feedback") && x.point && (
                 <div className="doc-snippet">
                   {x.stem && <StemText text={x.stem} />}
                   {x.part && (x.part.label || x.part.stem) && (
@@ -136,10 +136,11 @@ export default async function Errors({
                     Missed: <KeyWords text={x.point.text} /> ({marksText(x.point.marks)})
                   </p>
                   <p className="marking-key">Marking key: {x.point.key}</p>
+                  {x.kind === "ai_feedback" && <p>AI feedback (beta): {x.note}</p>}
                   <WorkingTable calc={x.point.calc} />
                 </div>
               )}
-              {x.kind === "ai_feedback" && <p>{x.note}</p>}
+              {x.kind === "ai_feedback" && !x.point && <p>{x.note}</p>}
               <form action={setRevised.bind(null, x.id, !x.revised_at)}>
                 <button type="submit" className="button button-quiet">
                   {x.revised_at ? "Mark not revised" : "Mark revised"}

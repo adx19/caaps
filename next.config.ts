@@ -12,7 +12,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   // next dev would otherwise write an AGENTS.md into the repo.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // AI feedback photos (up to 4 MB) reach the server action in the request body.
+  experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: "5mb" } },
   async headers() {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     if (!supabaseUrl) throw new Error("NEXT_PUBLIC_SUPABASE_URL must be set (see .env.example)");

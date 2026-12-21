@@ -28,6 +28,8 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_URL: stack.url,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
       NEXT_TELEMETRY_DISABLED: "1",
+      // Browser tests never call Gemini: an empty key (set, so CAAPS\.env cannot fill it) means "not available".
+      GEMINI_FEEDBACK_API_KEY: "",
     },
   },
 });

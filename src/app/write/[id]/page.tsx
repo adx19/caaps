@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Tinos } from "next/font/google";
 import { notFound, redirect } from "next/navigation";
 import * as z from "zod";
+import { FeedbackResult } from "../../../lib/feedback.ts";
 import { AttemptRow, DItemRow, DReviewRow, StudentDQuestionRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { Writer, type WriterItem } from "./writer.tsx";
@@ -36,6 +37,7 @@ export default async function Write({ params }: { params: Promise<{ id: string }
     supabase.from("student_dquestions").select("id, section, marks, stem, parts"),
     supabase.from("dquestion_review").select("position, parts").eq("attempt_id", id),
   ]);
+  const feedback = attempt.mode === "dpractice" ? await feedbackState(supabase, id) : undefined;
   const questions = new Map(
     z
       .array(StudentDQuestionRow)
@@ -65,7 +67,31 @@ export default async function Write({ params }: { params: Promise<{ id: string }
         deadline={attempt.deadline_at ? Date.parse(attempt.deadline_at) : null}
         serverNow={Date.now()}
         items={items}
+        feedback={feedback}
       />
     </div>
   );
+}
+
+/** AI feedback in practice: whether the student agreed, uploads left today, the latest feedback per question. */
+async function feedbackState(
+  supabase: Awaited<ReturnType<typeof supabaseServer>>,
+  attempt: string,
+) {
+  const [{ data: c }, { data: left }, { data: f }] = await Promise.all([
+    supabase.from("ai_feedback_consents").select("user_id").maybeSingle(),
+    supabase.rpc("feedback_left"),
+    supabase
+      .from("ai_feedback")
+      .select("position, result")
+      .eq("attempt_id", attempt)
+      .eq("status", "done")
+      .order("created_at"),
+  ]);
+  const results: Record<number, FeedbackResult> = {};
+  for (const row of z
+    .array(z.object({ position: z.number().int(), result: FeedbackResult }))
+    .parse(f ?? []))
+    results[row.position] = row.result;
+  return { agreed: c !== null, left: z.number().int().catch(0).parse(left), results };
 }
