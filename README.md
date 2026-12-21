@@ -70,7 +70,7 @@ Run in this order per paper. Every command that calls Gemini saves its progress 
 
 ### Named mocks
 
-Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 54 minutes), exact section counts for P3, topic counts within the blueprint's limits (or within 1 of weight x 23), difficulty mix within 2 questions, whole case sets only, and no question that appears in another named mock of the paper.
+Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 23 minutes at exam pace or 180 relaxed), exact section counts for P3, topic counts within the blueprint's limits (or within 1 of weight x 23), difficulty mix within 2 questions, whole case sets only, and no question that appears in another named mock of the paper.
 
 ## Code layout
 
