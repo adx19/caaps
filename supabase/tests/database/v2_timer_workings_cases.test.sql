@@ -8,7 +8,7 @@ insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111
 insert into public.papers (code, name, group_no) values ('X7', 'Test paper', 2);
 insert into public.topics (code, paper, title, edition) values ('X7.C01', 'X7', 'Preliminary', 'July, 2024');
 insert into public.blueprints (id, paper, attempt, version, spec)
-  values (9101, 'X7', 'JAN-2027', 1, '{"minutes": 54}');
+  values (9101, 'X7', 'JAN-2027', 1, '{"minutes": 23}');
 insert into public.cases (id, local_id, paper, scenario)
   values ('c0000000-0000-0000-0000-000000000001', 'X7-T-C1', 'X7', 'A case.');
 insert into public.questions
@@ -30,19 +30,19 @@ from generate_series(1, 3) i;
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
 
--- Timer choice: 54 minutes (exam pace) or 180 minutes (relaxed); nothing else.
+-- Timer choice: 23 minutes (exam pace) or 180 minutes (relaxed); nothing else.
 select throws_ok($$ select public.start_attempt('b0000000-0000-0000-0000-000000000001', 90) $$, 'P0001',
-  'minutes must be 54 or 180', 'only 54 or 180 minutes');
+  'minutes must be 23 or 180', 'only 23 or 180 minutes');
 select ok(set_config('test.a', public.start_attempt('b0000000-0000-0000-0000-000000000001', 180)::text, true) is not null,
   'a relaxed mock starts');
 select is((select round(extract(epoch from deadline_at - started_at) / 60)::int from public.attempts
   where id = current_setting('test.a')::uuid), 180, 'the relaxed mock has 180 minutes');
-select is(public.start_attempt('b0000000-0000-0000-0000-000000000001', 54), current_setting('test.a')::uuid,
+select is(public.start_attempt('b0000000-0000-0000-0000-000000000001', 23), current_setting('test.a')::uuid,
   'an open attempt resumes with the minutes it started with');
 select is((select round(extract(epoch from deadline_at - started_at) / 60)::int from public.attempts
   where id = current_setting('test.a')::uuid), 180, 'resuming keeps 180 minutes');
 select ok(public.start_attempt('b0000000-0000-0000-0000-000000000001') = current_setting('test.a')::uuid,
-  'start_attempt without minutes still works (54 by default)');
+  'start_attempt without minutes still works (23 by default)');
 
 -- Workings: the calc of a calculation question, only once the key may be shown.
 select is((select count(*)::int from public.student_review), 0, 'no key or working before submitting');
