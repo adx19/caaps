@@ -81,6 +81,31 @@ export function evaluateCalc(calc: Calc): number {
   return answer;
 }
 
+/**
+ * G1 sometimes puts the result itself ("15000", "₹ 30,00,000") in calc.answer instead of a step name. Points
+ * the answer to the step whose value is that number, else to the last step (the code check then compares
+ * that value with the keyed option). Returns the same calc when the answer already names a step or the steps
+ * do not evaluate.
+ */
+export function repairAnswer(calc: Calc): Calc {
+  if (calc.steps.some((s) => s.name === calc.answer)) return calc;
+  const scope: Record<string, number> = { ...calc.inputs };
+  try {
+    for (const step of calc.steps) {
+      if (Object.hasOwn(scope, step.name)) return calc;
+      scope[step.name] = evaluateExpr(step.expr, scope);
+    }
+  } catch {
+    return calc;
+  }
+  const n = extractNumbers(calc.answer)[0];
+  const match =
+    n === undefined
+      ? undefined
+      : calc.steps.findLast((s) => Math.abs(scope[s.name]! - n) <= calc.tolerance);
+  return { ...calc, answer: (match ?? calc.steps.at(-1)!).name };
+}
+
 /** Numbers shown in an option: Indian digit grouping, ₹, %, decimals, "-" or (brackets) for negatives, Nil = 0. */
 export function extractNumbers(text: string): number[] {
   const out: number[] = [];

@@ -14,6 +14,7 @@
     "blueprint": "vpx pipeline/cli.ts blueprint",
     "concepts": "vpx pipeline/cli.ts concepts",
     "gen": "vpx pipeline/cli.ts gen",
+    "slots": "vpx pipeline/cli.ts slots",
     "check": "vpx pipeline/cli.ts check",
     "approve": "vpx pipeline/cli.ts approve",
     "retire": "vpx pipeline/cli.ts retire",

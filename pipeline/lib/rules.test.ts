@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { Question, type VerifierResult } from "../../src/lib/schema/index.ts";
 import { q } from "../../src/lib/schema/test-fixtures.ts";
 import fc from "fast-check";
-import { decide, decideAll, needsThird, ruleChecks } from "./rules.ts";
+import { decide, decideAll, repairCalcAnswer, ruleChecks } from "./rules.ts";
 
 const v = (o: Partial<VerifierResult> = {}): VerifierResult => ({
   answer: "C",
@@ -99,11 +99,33 @@ describe("decideAll (every blind checker must agree)", () => {
   });
 });
 
-describe("needsThird", () => {
-  it("is true for 2-mark and calculation questions only", () => {
-    expect(needsThird({ marks: 2, kind: "concept" })).toBe(true);
-    expect(needsThird({ marks: 1, kind: "calculation" })).toBe(true);
-    expect(needsThird({ marks: 1, kind: "concept" })).toBe(false);
+describe("repairCalcAnswer", () => {
+  const calcQ = (answer: string) =>
+    Question.parse(
+      q({
+        stem: "A company pays a fee of 1,000 for each of 15 directors. What is the total fee?",
+        options: ["₹ 15,000", "₹ 1,500", "₹ 10,000", "₹ 16,000"],
+        correct_index: 0,
+        kind: "calculation",
+        calc: {
+          inputs: { fee: 1000, directors: 15 },
+          steps: [{ name: "total_fee", expr: "fee * directors" }],
+          answer,
+          unit: "INR",
+        },
+      }),
+    );
+  it("turns a number in calc.answer into the step name, so the calc code check passes", () => {
+    expect(ruleChecks(calcQ("₹ 15,000"), ctx).failed[0]).toMatch(/answer step missing/);
+    const fixed = repairCalcAnswer(calcQ("₹ 15,000"));
+    expect(fixed.calc!.answer).toBe("total_fee");
+    expect(ruleChecks(fixed, ctx).failed).toEqual([]);
+  });
+  it("returns the same question when nothing needs repair", () => {
+    const ok = calcQ("total_fee");
+    expect(repairCalcAnswer(ok)).toBe(ok);
+    const concept = Question.parse(q());
+    expect(repairCalcAnswer(concept)).toBe(concept);
   });
 });
 

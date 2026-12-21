@@ -19,12 +19,11 @@ export const config = {
     generate: "gemini-3.8-flash",
     /** V2 explanation check (cheap; the key is given, only the explanation is judged). Rewrites use the generator. */
     explain: "gemini-3.5-flash-lite",
-    /** V1 primary blind verifier: may be the generator model, but always a fresh call with no key or explanation. */
-    verify: "gemini-3.8-flash",
-    /** Second blind verifier: a question passes only if V1 and this one both agree with high confidence. */
-    verify2: "gemini-3.5-flash-lite",
-    /** Third blind check for 2-mark and calculation questions, only while its daily quota lasts. */
-    verify3: "gemini-3.6-flash",
+    /** Main blind checker, on every question: a fresh call with no key or explanation. Never the writer. */
+    verify: "gemini-3.5-flash-lite",
+    /** Extra blind checkers, on what the main one did not reject, while their daily quota lasts; never the writer. */
+    verify2: "gemini-3.6-flash",
+    verify3: "gemini-3.8-flash",
   },
   /** Requests per minute we allow ourselves per model (kept under the free-tier limit). */
   rpm: { default: 4 } as Record<string, number>,
@@ -34,7 +33,7 @@ export const config = {
    */
   rpd: {
     "gemini-3.5-flash-lite": null,
-    "gemini-3.8-flash": 20,
+    "gemini-3.8-flash": 9,
     "gemini-3.6-flash": 7,
   } as Record<string, number | null>,
   /** Character-trigram similarity at or above this marks a near-duplicate. */

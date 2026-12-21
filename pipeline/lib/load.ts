@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { writerOf } from "../models.ts";
 import {
   type Batch,
   type CheckFile,
@@ -81,6 +82,7 @@ export function buildLoad({ taxonomy, batches, mocks }: LoadInput) {
         applicable_to: batch.applicable_to,
         gen_meta: {
           batch_id: batch.batch_id,
+          writer: writerOf(batch),
           model: batch.model,
           prompt_version: batch.prompt_version,
           regenerated: check?.items[q.local_id]?.regenerated ?? false,

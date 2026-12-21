@@ -1,10 +1,16 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { type CheckFile, Question, type Taxonomy } from "../../src/lib/schema/index.ts";
+import { CheckFile, Question, type Taxonomy } from "../../src/lib/schema/index.ts";
 import { q } from "../../src/lib/schema/test-fixtures.ts";
 import { config } from "../config.ts";
 import { type GeminiRequest, QuotaStop, type Transport } from "../gemini.ts";
+import { contentPaths } from "../store.ts";
+import type { Ctx } from "./context.ts";
 import {
   blindChecks,
+  check,
   chapterOutline,
   checkExplanations,
   retireItems,
@@ -63,7 +69,7 @@ describe("verifyMany (V1 batching)", () => {
   });
 });
 
-describe("blindChecks (V1, second verifier, third for 2-mark and calculation)", () => {
+describe("blindChecks (main checker, then the extra ones while their quota lasts)", () => {
   const { verify, verify2, verify3 } = config.models;
   beforeAll(() => {
     for (const m of [verify, verify2, verify3]) config.rpm[m] = 6_000_000;
@@ -72,17 +78,24 @@ describe("blindChecks (V1, second verifier, third for 2-mark and calculation)", 
     for (const m of [verify, verify2, verify3]) delete config.rpm[m];
   });
   const item = (n: number, marks: 1 | 2) => ({
-    q: Question.parse(q({ local_id: `P1-B001-Q00${n}`, marks, correct_index: 2 })),
+    q: Question.parse(
+      q({ local_id: `P1-B001-Q${String(n).padStart(3, "0")}`, marks, correct_index: 2 }),
+    ),
     scenario: null,
   });
-  // Q001 1-mark, Q002 2-mark, Q003 1-mark that V1 rejects (answers B)
+  // Q001 1-mark, Q002 2-mark, Q003 1-mark that the main checker rejects (answers B)
   const items = [item(1, 1), item(2, 2), item(3, 1)];
-  const fake = (third: "ok" | "quota") => {
+  /** quota: models that are out of daily quota; after: calls a model answers before it runs out. */
+  const fake = (quota: Record<string, number> = {}) => {
     const sent: GeminiRequest[] = [];
     const transport: Transport = {
       async send(req) {
+        const left = quota[req.model];
+        if (left !== undefined) {
+          if (left <= 0) throw new QuotaStop(req.model);
+          quota[req.model] = left - 1;
+        }
         sent.push(req);
-        if (req.model === verify3 && third === "quota") throw new QuotaStop(verify3);
         const n = (req.prompt.match(/^Item \d+$/gm) ?? []).length;
         const rejectThird = req.model === verify && n === 3;
         return JSON.stringify({
@@ -96,25 +109,141 @@ describe("blindChecks (V1, second verifier, third for 2-mark and calculation)", 
     return { sent, transport };
   };
 
-  it("asks the second verifier only about questions V1 did not reject, and the third only about 2-mark ones", async () => {
-    const { sent, transport } = fake("ok");
-    const out = await blindChecks(transport, "P1", items);
+  it("checks a Claude batch on flash-lite, then 3.6-flash and 3.8-flash on what flash-lite did not reject", async () => {
+    const { sent, transport } = fake();
+    const out = await blindChecks(transport, "P1", items, "claude");
+    expect(verify).toBe("gemini-3.5-flash-lite");
     expect(sent.map((r) => r.model)).toEqual([verify, verify2, verify3]);
     expect(sent[1]!.prompt).not.toContain("Item 3");
-    expect(sent[2]!.prompt).not.toContain("Item 2");
     for (const r of sent) expect(r.prompt).not.toContain(items[0]!.q.explanation);
-    expect(out[0]!.checks.map((c) => c.model)).toEqual([verify, verify2]);
+    expect(out[0]!.checks.map((c) => c.model)).toEqual([verify, verify2, verify3]);
     expect(out[1]!.checks.map((c) => c.model)).toEqual([verify, verify2, verify3]);
     expect(out[2]!.checks.map((c) => c.model)).toEqual([verify]);
     expect(out.every((o) => o!.skipped.length === 0)).toBe(true);
   });
 
-  it("passes on two checkers and records the third as skipped when gemini-3.6-flash has no quota", async () => {
-    const { transport } = fake("quota");
-    const out = await blindChecks(transport, "P1", items);
-    expect(out[1]!.checks.map((c) => c.model)).toEqual([verify, verify2]);
-    expect(out[1]!.skipped).toEqual([verify3]);
-    expect(out[0]!.skipped).toEqual([]);
+  it("never asks the writer, and records an extra checker out of quota as skipped", async () => {
+    const { sent, transport } = fake({ [verify2]: 0 });
+    const out = await blindChecks(transport, "P1", items, "gemini-3.8-flash");
+    expect(sent.map((r) => r.model)).toEqual([verify]);
+    expect(out[0]!.checks.map((c) => c.model)).toEqual([verify]);
+    expect(out[0]!.skipped).toEqual([verify2]);
+    expect(out[2]!.skipped).toEqual([]);
+  });
+
+  it("keeps the verdicts an extra checker gave before its quota ran out", async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => item(i + 1, 1));
+    const { transport } = fake({ [verify2]: 1 });
+    const out = await blindChecks(transport, "P1", ten, "claude");
+    expect(out[7]!.checks.map((c) => c.model)).toEqual([verify, verify2, verify3]);
+    expect(out[8]!.checks.map((c) => c.model)).toEqual([verify, verify3]);
+    expect(out[8]!.skipped).toEqual([verify2]);
+  });
+});
+
+describe("check on a batch written by Claude", () => {
+  const { verify, verify2, verify3 } = config.models;
+  beforeAll(() => {
+    for (const m of [verify, verify2, verify3, config.models.explain]) config.rpm[m] = 6_000_000;
+  });
+  afterAll(() => {
+    for (const m of [verify, verify2, verify3, config.models.explain]) delete config.rpm[m];
+  });
+
+  it("drops a rejected question instead of asking Gemini to rewrite it, and repairs a number in calc.answer", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "caaps-check-"));
+    const paths = contentPaths(root);
+    mkdirSync(path.dirname(paths.taxonomy("P2")), { recursive: true });
+    writeFileSync(
+      paths.taxonomy("P2"),
+      JSON.stringify({
+        paper: "P2",
+        edition: "July, 2024",
+        topics: [{ code: "P2.C03", name: "Directors", level: "chapter" }],
+      }),
+    );
+    const calcQ = q({
+      local_id: "P2-B001-Q002",
+      stem: "A company pays a fee of 1,000 for each of 15 directors. What is the total fee?",
+      options: ["₹ 15,000", "₹ 1,500", "₹ 10,000", "₹ 16,000"],
+      correct_index: 0,
+      kind: "calculation",
+      calc: {
+        inputs: { fee: 1000, directors: 15 },
+        steps: [{ name: "total_fee", expr: "fee * directors" }],
+        answer: "15000",
+        unit: "INR",
+        tolerance: 0.5,
+      },
+    });
+    const batch = {
+      batch_id: "P2-B001",
+      paper: "P2",
+      attempt: "JAN-2027",
+      applicable_from: "JAN-2027",
+      applicable_to: null,
+      blueprint_version: 1,
+      prompt_version: "gen-v4",
+      model: "claude",
+      created_at: "2026-12-21T00:00:00.000Z",
+      cases: [],
+      standalone: [
+        q({ local_id: "P2-B001-Q001" }),
+        calcQ,
+        q({
+          local_id: "P2-B001-Q003",
+          stem: "Which company needs a company secretary in whole-time employment?",
+        }),
+      ],
+      skipped: [],
+    };
+    mkdirSync(paths.batchesDir, { recursive: true });
+    writeFileSync(paths.batch("P2-B001"), JSON.stringify(batch));
+    const sent: GeminiRequest[] = [];
+    const transport: Transport = {
+      async send(req) {
+        sent.push(req);
+        const n = (req.prompt.match(/^Item \d+$/gm) ?? []).length;
+        // the explanation check (also flash-lite) is the call that is shown the key
+        if (/^Key: [A-D]$/m.test(req.prompt))
+          return JSON.stringify({
+            results: Array.from({ length: n }, (_, k) => ({
+              item: k + 1,
+              ok: true,
+              wrong_statement: null,
+            })),
+          });
+        // every checker answers C (the key of Q001 and Q003); Q002's key is A, and Q003 is rejected by flash-lite
+        return JSON.stringify({
+          results: Array.from({ length: n }, (_, k) => ({
+            ...verdict(k + 1),
+            answer:
+              req.prompt.includes("15 directors") && k === 1
+                ? "A"
+                : req.model === verify && k === 2
+                  ? "B"
+                  : "C",
+          })),
+        });
+      },
+    };
+    const ctx = {
+      env: { contentDir: root, referenceDir: root },
+      paths,
+      transport: () => transport,
+    } as unknown as Ctx;
+    await check(ctx, "P2-B001");
+    const state = CheckFile.parse(JSON.parse(readFileSync(paths.check("P2-B001"), "utf8")));
+    // only blind checks (shown the syllabus outline) and explanation checks (shown the key): no rewrite call
+    expect(sent.every((r) => /^Syllabus outline: |^Key: [A-D]$/m.test(r.prompt))).toBe(true);
+    expect(state.items["P2-B001-Q001"]!.status).toBe("passed");
+    expect(state.items["P2-B001-Q001"]!.result.checkers_passed).toEqual([verify, verify2, verify3]);
+    expect(state.items["P2-B001-Q002"]!.status).toBe("passed");
+    expect(state.items["P2-B001-Q002"]!.result.calc_ok).toBe(true);
+    expect(Question.parse(state.items["P2-B001-Q002"]!.replacement).calc!.answer).toBe("total_fee");
+    expect(state.items["P2-B001-Q003"]!.status).toBe("dropped");
+    expect(state.items["P2-B001-Q003"]!.regenerated).toBe(false);
+    expect(state.items["P2-B001-Q003"]!.reason).toMatch(/written by Claude: write a new question/);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Question, VerifierResult } from "../../src/lib/schema/index.ts";
-import { checkCalc } from "./calc.ts";
+import { checkCalc, repairAnswer } from "./calc.ts";
 import { nearestDuplicate } from "./dup.ts";
 import { LETTERS } from "./keys.ts";
 
@@ -35,10 +35,12 @@ export function ruleChecks(
   return { passed, failed, calc, dup };
 }
 
-/** Pass = V1 agrees + high + no flags + all code checks; agree + medium = held; anything else = regenerate (or drop). */
-/** 2-mark and calculation questions get the third blind check while its quota lasts. */
-export const needsThird = (q: Pick<Question, "marks" | "kind">) =>
-  q.marks === 2 || q.kind === "calculation";
+/** The question with calc.answer pointing to a step (see repairAnswer); the same object when nothing changes. */
+export function repairCalcAnswer(q: Question): Question {
+  if (!q.calc) return q;
+  const calc = repairAnswer(q.calc);
+  return calc === q.calc ? q : { ...q, calc };
+}
 
 /**
  * Every blind checker must agree with the key at high confidence with no flags to pass. Any rejection

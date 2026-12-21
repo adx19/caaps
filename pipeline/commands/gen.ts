@@ -19,7 +19,6 @@ import { topicRange } from "../lib/mocks.ts";
 import { rng, shuffle } from "../lib/rng.ts";
 import { GenOut, type QOut } from "../model-schemas.ts";
 import { logConceptIssue } from "../lib/concept-issues.ts";
-import { modelsFor } from "../models.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, list, readJson, writeJson } from "../store.ts";
 import type { Ctx } from "./context.ts";
@@ -329,18 +328,19 @@ function taskText(slotsOf: (ids: readonly number[]) => Slot[], group: Plan["grou
 function poolMarks(ctx: Ctx, paper: PaperCode) {
   const qs = poolUnits(ctx, paper).units.flatMap((u) => u.questions);
   const two = qs.filter((q) => q.marks === 2).length;
-  console.log(`${paper} pool for the next mocks: ${qs.length - two}x1 + ${two}x2`);
+  console.error(`${paper} pool for the next mocks: ${qs.length - two}x1 + ${two}x2`);
   return { one: qs.length - two, two };
 }
 
-export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases: number) {
+/** The slot plan of the paper's unfinished batch (planned, no batch file yet), else a new plan saved for the next batch id. */
+function planOrResume(ctx: Ctx, paper: PaperCode, standalone: number, cases: number): Plan {
   const workRoot = path.dirname(ctx.paths.genWork("x"));
   const done = new Set(paperBatchIds(ctx, paper));
   const unfinished = list(workRoot, new RegExp(`^${paper}-B\\d{3}$`)).filter((id) => !done.has(id));
   let plan: Plan;
   if (unfinished[0]) {
     plan = readJson(path.join(ctx.paths.genWork(unfinished[0]), "plan.json"), Plan);
-    console.log(
+    console.error(
       `resuming unfinished batch ${plan.batch_id} (its own slot plan; --count/--cases ignored)`,
     );
   } else {
@@ -362,8 +362,30 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
       }),
     };
     writeJson(path.join(ctx.paths.genWork(batch_id), "plan.json"), plan);
-    console.log(`new batch ${batch_id}: ${plan.slots.length} slots in ${plan.groups.length} calls`);
+    console.error(
+      `new batch ${batch_id}: ${plan.slots.length} slots in ${plan.groups.length} calls`,
+    );
   }
+  return plan;
+}
+
+/**
+ * `pnpm slots`: the planned slots of the paper's next batch, for a batch written outside G1 (by Claude, in
+ * the batch format with model "claude"). Same plan as `gen` would write, kept until that batch file exists.
+ */
+export function slots(ctx: Ctx, paper: PaperCode, standalone: number, cases: number) {
+  const plan = planOrResume(ctx, paper, standalone, cases);
+  return {
+    batch_id: plan.batch_id,
+    paper: plan.paper,
+    cases: plan.groups.flatMap((g) => g.cases),
+    standalone: plan.groups.flatMap((g) => g.standalone),
+    slots: plan.slots,
+  };
+}
+
+export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases: number) {
+  const plan = planOrResume(ctx, paper, standalone, cases);
   const tags = readTags(ctx, paper);
   const prompt = loadPrompt("gen");
   const replies: z.infer<typeof GenOut>[] = [];
@@ -379,7 +401,7 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
     const task = taskText(slotsOf, group);
     console.log(`G1 call ${g + 1}/${plan.groups.length}: ${task}`);
     const reply = await callJson(ctx.transport(), GenOut, {
-      model: modelsFor(plan.batch_id).generate,
+      model: config.models.generate,
       prompt: genPrompt(
         paper,
         slots,
@@ -404,7 +426,7 @@ export async function gen(ctx: Ctx, paper: PaperCode, standalone: number, cases:
     applicable_to: paperConfig(paper).applicable.to,
     blueprint_version: config.blueprintVersion,
     prompt_version: prompt.version,
-    model: modelsFor(plan.batch_id).generate,
+    model: config.models.generate,
     created_at: new Date().toISOString(),
     cases: [],
     standalone: [],

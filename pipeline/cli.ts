@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { PaperCode } from "../src/lib/schema/index.ts";
 import { check, approve, retire } from "./commands/check.ts";
 import { makeContext, quota } from "./commands/context.ts";
-import { gen } from "./commands/gen.ts";
+import { gen, slots } from "./commands/gen.ts";
 import { load } from "./commands/load.ts";
 import { mocks } from "./commands/mocks.ts";
 import { reports, review } from "./commands/review.ts";
@@ -15,6 +15,8 @@ const USAGE = `Usage (pnpm <command> ...):
   blueprint --paper P1|P2|P3
   concepts  --paper P1|P2|P3 [--force]
   gen       --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
+  slots     --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
+            (prints the next batch's planned slots as JSON, for a batch written in the batch format with model "claude")
   check     --batch P2-B001
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
 retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
@@ -82,6 +84,15 @@ try {
       break;
     case "gen":
       await gen(ctx, paper(), int(values.count, "count"), int(values.cases, "cases"));
+      break;
+    case "slots":
+      console.log(
+        JSON.stringify(
+          slots(ctx, paper(), int(values.count, "count"), int(values.cases, "cases")),
+          null,
+          1,
+        ),
+      );
       break;
     case "check":
       await check(ctx, batchId());

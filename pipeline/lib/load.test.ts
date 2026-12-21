@@ -128,6 +128,18 @@ describe("buildLoad", () => {
     expect(meta(sid(3))).not.toHaveProperty("checkers_passed");
   });
 
+  it("records in gen_meta who wrote the question: claude or gemini", () => {
+    const meta = (b: Batch) =>
+      buildLoad({ taxonomy, batches: [{ batch: b, check }], mocks: [mock] }).questions.find(
+        (r) => r.local_id === sid(1),
+      )?.gen_meta;
+    expect(meta({ ...batch, model: "claude" })).toMatchObject({
+      writer: "claude",
+      model: "claude",
+    });
+    expect(meta(batch)).toMatchObject({ writer: "gemini", model: "gemini-test" });
+  });
+
   it("never sends a status, so a reviewer's approval survives a reload", () => {
     for (const r of load().questions) expect(r).not.toHaveProperty("status");
   });

@@ -10,11 +10,11 @@ import { config, paperConfig } from "../config.ts";
 import * as z from "zod";
 import { callJson, QuotaStop, type Transport } from "../gemini.ts";
 import { LETTERS } from "../lib/keys.ts";
-import { decideAll, needsThird, questionText, ruleChecks } from "../lib/rules.ts";
+import { decideAll, questionText, repairCalcAnswer, ruleChecks } from "../lib/rules.ts";
 import { keyImbalance } from "../lib/keys.ts";
 import { GenOut } from "../model-schemas.ts";
 import { logConceptIssue } from "../lib/concept-issues.ts";
-import { modelsFor } from "../models.ts";
+import { checkersFor, writerOf } from "../models.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, readJson, writeJson, writeText } from "../store.ts";
 import type { Ctx } from "./context.ts";
@@ -75,14 +75,16 @@ const itemText = ({ q, scenario }: Item, k: number) => {
 const VerifyOut = z.object({ results: z.array(VerifierResult.extend({ item: z.number().int() })) });
 
 /**
- * V1, blind: up to verifyPerCall questions per call, numbered from 1 in each call, with no key or
- * explanation. A question the reply leaves out gets no verdict (undefined) and is checked on the next run.
+ * One blind checker: up to verifyPerCall questions per call, numbered from 1 in each call, with no key or
+ * explanation. A question the reply leaves out gets no verdict (undefined). With untilQuota, a daily quota
+ * stop ends the run early and keeps the verdicts so far (the rest stay undefined) instead of throwing.
  */
 export async function verifyMany(
   transport: Transport,
   paper: PaperCode,
   items: readonly Item[],
   model: string = config.models.verify,
+  untilQuota = false,
 ): Promise<(VerifierResult | undefined)[]> {
   const out: (VerifierResult | undefined)[] = Array.from({ length: items.length }, () => undefined);
   for (let i = 0; i < items.length; i += config.verifyPerCall) {
@@ -92,15 +94,22 @@ export async function verifyMany(
         [...itemText(it, k), `Syllabus outline: ${it.outline ?? "(none)"}`].join("\n"),
       )
       .join("\n\n");
-    const reply = await callJson(transport, VerifyOut, {
-      model,
-      prompt: fill(loadPrompt("verify").text, {
-        attempt: config.attempt,
-        applicability_block: paperConfig(paper).applicability,
-        items: text,
-      }),
-      docs: [],
-    });
+    let reply: z.infer<typeof VerifyOut>;
+    try {
+      reply = await callJson(transport, VerifyOut, {
+        model,
+        prompt: fill(loadPrompt("verify").text, {
+          attempt: config.attempt,
+          applicability_block: paperConfig(paper).applicability,
+          items: text,
+        }),
+        docs: [],
+      });
+    } catch (err) {
+      if (!untilQuota || !(err instanceof QuotaStop)) throw err;
+      console.log(`  ${model} is out of daily quota: ${items.length - i} questions skip it`);
+      break;
+    }
     for (const { item, ...v } of reply.results)
       if (item >= 1 && item <= chunk.length && !out[i + item - 1]) out[i + item - 1] = v;
   }
@@ -110,57 +119,38 @@ export async function verifyMany(
 export type BlindResult = { checks: { model: string; v: VerifierResult }[]; skipped: string[] };
 
 /**
- * All blind checks for one round, each a fresh call with no key or explanation: V1 on every item, the
- * second verifier on the items V1 did not reject, and the third (2-mark and calculation questions that
- * both would pass) while its daily quota lasts; out of quota, it is recorded as skipped. undefined = V1
- * or the second verifier returned no verdict: checked on the next run.
+ * All blind checks for one round, each a fresh call with no key or explanation, never on the writer's
+ * model: the main checker on every item, then each extra checker on the items not yet rejected, while its
+ * daily quota lasts (out of quota or no verdict = recorded as skipped). undefined = the main checker
+ * returned no verdict: checked on the next run.
  */
 export async function blindChecks(
   transport: Transport,
   paper: PaperCode,
   items: readonly Item[],
-  v1: string = config.models.verify,
+  writer: string,
 ): Promise<(BlindResult | undefined)[]> {
-  const { verify2, verify3 } = config.models;
-  const out: (BlindResult | undefined)[] = (await verifyMany(transport, paper, items, v1)).map(
-    (v) => (v ? { checks: [{ model: v1, v }], skipped: [] } : undefined),
+  const { main, extra } = checkersFor(writer);
+  const out: (BlindResult | undefined)[] = (await verifyMany(transport, paper, items, main)).map(
+    (v) => (v ? { checks: [{ model: main, v }], skipped: [] } : undefined),
   );
-  const status = (i: number) => decideAll(items[i]!.q.correct_index, out[i]!.checks, []).status;
-  const second = items.flatMap((_, i) => (out[i] && status(i) !== "retry" ? [i] : []));
-  const v2 = second.length
-    ? await verifyMany(
-        transport,
-        paper,
-        second.map((i) => items[i]!),
-        verify2,
-      )
-    : [];
-  second.forEach((i, k) => {
-    if (v2[k]) out[i]!.checks.push({ model: verify2, v: v2[k] });
-    else out[i] = undefined;
-  });
-  const third = items.flatMap((it, i) =>
-    out[i] && needsThird(it.q) && status(i) === "passed" ? [i] : [],
-  );
-  let v3: (VerifierResult | undefined)[] = [];
-  if (third.length)
-    try {
-      v3 = await verifyMany(
-        transport,
-        paper,
-        third.map((i) => items[i]!),
-        verify3,
-      );
-    } catch (err) {
-      if (!(err instanceof QuotaStop)) throw err;
-      console.log(
-        `  third check skipped for ${third.length} questions: ${verify3} is out of daily quota`,
-      );
-    }
-  third.forEach((i, k) => {
-    if (v3[k]) out[i]!.checks.push({ model: verify3, v: v3[k] });
-    else out[i]!.skipped.push(verify3);
-  });
+  for (const model of extra) {
+    const open = items.flatMap((it, i) =>
+      out[i] && decideAll(it.q.correct_index, out[i].checks, []).status !== "retry" ? [i] : [],
+    );
+    if (!open.length) break;
+    const vs = await verifyMany(
+      transport,
+      paper,
+      open.map((i) => items[i]!),
+      model,
+      true,
+    );
+    open.forEach((i, k) => {
+      if (vs[k]) out[i]!.checks.push({ model, v: vs[k] });
+      else out[i]!.skipped.push(model);
+    });
+  }
   return out;
 }
 
@@ -317,6 +307,7 @@ export async function check(ctx: Ctx, batchId: string) {
   const state: CheckFile = readCheck(ctx, batchId) ?? { batch_id: batchId, items: {} };
   const want = paperConfig(paper).applicable;
   const rangeOk = batch.applicable_from === want.from && batch.applicable_to === want.to;
+  const writer = writerOf(batch);
   const items = itemsOf(batch).map((it) => ({
     ...it,
     outline: chapterOutline(taxonomy, it.q.topic_code),
@@ -328,9 +319,10 @@ export async function check(ctx: Ctx, batchId: string) {
       pool.push({ id: q.local_id, text: questionText(finalQuestion(q, state)) });
   }
   // Rounds: code checks, then one batched V1 pass; questions to regenerate come back in the next round.
+  // A number G1 put in calc.answer instead of a step name is repaired before the code checks (kept as the replacement).
   let round = items
     .filter(({ q }) => !state.items[q.local_id])
-    .map((it) => ({ ...it, current: it.q, regenerated: false, note: "" }));
+    .map((it) => ({ ...it, current: repairCalcAnswer(it.q), regenerated: false, note: "" }));
   while (round.length) {
     const next: typeof round = [];
     const checked = round.map((it) => {
@@ -347,13 +339,13 @@ export async function check(ctx: Ctx, batchId: string) {
     // Code checks first: a question that already fails them is not worth a verifier call.
     const toVerify = checked.filter((c) => !c.rules.failed.length);
     console.log(
-      `round: ${round.length} questions, ${toVerify.length} to the blind checkers (V1: ${Math.ceil(toVerify.length / config.verifyPerCall)} calls)`,
+      `round: ${round.length} questions, ${toVerify.length} to the blind checkers (main: ${Math.ceil(toVerify.length / config.verifyPerCall)} calls)`,
     );
     const verdicts = await blindChecks(
       ctx.transport(),
       paper,
       toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario, outline: c.it.outline })),
-      modelsFor(batchId).verify,
+      batch.model,
     );
     for (const { it, rules } of checked) {
       const id = it.q.local_id;
@@ -380,12 +372,15 @@ export async function check(ctx: Ctx, batchId: string) {
             reason: `code checks failed: ${rules.failed.join("; ")}`,
             passed: [] as string[],
           };
-      if (d.status === "retry" && !it.regenerated) {
+      if (d.status === "retry" && writer === "claude") {
+        // Gemini never rewrites a question Claude wrote: it is dropped, its concept is free for a new batch.
+        d.reason = `${d.reason} | written by Claude: write a new question in a later batch`;
+      } else if (d.status === "retry" && !it.regenerated) {
         console.log(`  ${id} regenerating: ${d.reason}`);
         const regen = await regenerate(
           ctx,
           paper,
-          modelsFor(batchId).generate,
+          config.models.generate,
           it.current,
           it.scenario,
           d.reason!,
@@ -433,14 +428,15 @@ export async function check(ctx: Ctx, batchId: string) {
     }
     round = next;
   }
-  await explanationPass(ctx, paper, batchId, items, state);
+  await explanationPass(ctx, paper, batchId, items, state, writer);
   writeReport(ctx, batch, state);
   console.log(`Report: ${ctx.paths.report(batchId)}`);
 }
 
 /**
- * V2 on every kept question not yet checked: a flagged explanation is rewritten once (explanation only)
- * and checked again; if it is still flagged, or the rewrite fails, the question is held for the reviewer.
+ * V2 on every kept question not yet checked: a flagged explanation is rewritten once by Gemini's G1
+ * (explanation only; never for a Claude batch) and checked again; if it is still flagged, or there is no
+ * rewrite, the question is held for the reviewer.
  */
 async function explanationPass(
   ctx: Ctx,
@@ -448,6 +444,7 @@ async function explanationPass(
   batchId: string,
   items: readonly Item[],
   state: CheckFile,
+  writer: "claude" | "gemini",
 ) {
   const kept = items
     .filter(({ q }) => {
@@ -463,9 +460,10 @@ async function explanationPass(
   const flagged = kept.flatMap((it, i) =>
     first[i] && !first[i].ok ? [{ ...it, note: first[i].note ?? "" }] : [],
   );
-  const texts = flagged.length
-    ? await rewriteExplanations(ctx.transport(), paper, flagged, modelsFor(batchId).generate)
-    : [];
+  const texts =
+    flagged.length && writer === "gemini"
+      ? await rewriteExplanations(ctx.transport(), paper, flagged, config.models.generate)
+      : [];
   const fixed = flagged.flatMap((it, i) =>
     texts[i] ? [{ ...it, q: { ...it.q, explanation: texts[i] } }] : [],
   );
@@ -515,7 +513,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
   const lines = [
     `# Check report ${batch.batch_id}`,
     "",
-    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Generator ${batch.model} (${batch.prompt_version}), blind checkers ${modelsFor(batch.batch_id).verify} and ${config.models.verify2}, plus ${config.models.verify3} for 2-mark and calculation questions while its daily quota lasts (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
+    `${batch.paper}, ${batch.attempt} (applicable ${batch.applicable_from} to ${batch.applicable_to ?? "open"}). Written by ${batch.model} (${batch.prompt_version}), blind checker ${checkersFor(batch.model).main} on every question, plus ${checkersFor(batch.model).extra.join(" and ")} while their daily quota lasts (${loadPrompt("verify").version}), explanation check ${config.models.explain} (${loadPrompt("explain").version}). Report written ${new Date().toISOString()}.`,
     "",
     "| Total | Passed | Held | Dropped | Regenerated | Not checked yet | Skipped by generator |",
     "|---|---|---|---|---|---|---|",

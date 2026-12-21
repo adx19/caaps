@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
-import { checkCalc, evaluateCalc, evaluateExpr, extractNumbers } from "./calc.ts";
+import { checkCalc, evaluateCalc, evaluateExpr, extractNumbers, repairAnswer } from "./calc.ts";
 
 const calc = (
   steps: { name: string; expr: string }[],
@@ -91,6 +91,37 @@ describe("checkCalc", () => {
     expect(checkCalc(c, ["₹ 1,00,000", "₹ 1,25,000", "₹ 62,500", "₹ 1,50,000"], 0).ok).toBe(false);
     expect(checkCalc(c, ["₹ 1,25,000.2", "₹ 1,25,000", "₹ 62,500", "₹ 1,50,000"], 1).ok).toBe(
       false,
+    );
+  });
+});
+
+describe("repairAnswer (calc.answer must name a step)", () => {
+  const steps = [
+    { name: "gross", expr: "a * 2" },
+    { name: "net", expr: "gross - b" },
+  ];
+  it("keeps an answer that already names a step", () => {
+    const c = calc(steps, { a: 15000, b: 1000 }, "net");
+    expect(repairAnswer(c)).toBe(c);
+  });
+  it("points a number to the step that has that value", () => {
+    expect(repairAnswer(calc(steps, { a: 15000, b: 1000 }, "30000")).answer).toBe("gross");
+    expect(repairAnswer(calc(steps, { a: 1500000, b: 1000 }, "₹ 30,00,000")).answer).toBe("gross");
+    expect(repairAnswer(calc(steps, { a: 15000, b: 1000 }, "₹ 29,000")).answer).toBe("net");
+  });
+  it("falls back to the last step when no step has that value, so the code check still compares it", () => {
+    expect(repairAnswer(calc(steps, { a: 15000, b: 1000 }, "15000")).answer).toBe("net");
+  });
+  it("leaves the calc alone when its steps do not evaluate", () => {
+    const c = calc([{ name: "x", expr: "unknown * 2" }], { a: 1 }, "5");
+    expect(repairAnswer(c)).toBe(c);
+  });
+  it("always ends with an answer evaluateCalc accepts when the steps evaluate", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 10_000_000 }), fc.string(), (a, answer) => {
+        const c = repairAnswer(calc(steps, { a, b: 1 }, answer));
+        expect(() => evaluateCalc(c)).not.toThrow();
+      }),
     );
   });
 });

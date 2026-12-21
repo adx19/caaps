@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -10,7 +13,9 @@ import {
 import { q } from "../../src/lib/schema/test-fixtures.ts";
 import { topicRange } from "../lib/mocks.ts";
 import { rng } from "../lib/rng.ts";
-import { groupCalls, planSlots, usedConceptIds } from "./gen.ts";
+import { contentPaths } from "../store.ts";
+import type { Ctx } from "./context.ts";
+import { groupCalls, planSlots, slots, usedConceptIds } from "./gen.ts";
 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
 
@@ -419,5 +424,87 @@ describe("planSlots: thresholds", () => {
     });
     expect(p.slots.map((s) => s.concept_id).sort()).toEqual(["L-outline", "L-rtp", "P-outline"]);
     for (const s of p.slots) expect(s.limits_current).toBe(true);
+  });
+});
+
+describe("slots (plans a batch for another writer)", () => {
+  const setup = () => {
+    const root = mkdtempSync(path.join(tmpdir(), "caaps-slots-"));
+    const paths = contentPaths(root);
+    const put = (file: string, data: unknown) => {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify(data));
+    };
+    put(paths.taxonomy("P2"), {
+      paper: "P2",
+      edition: "July, 2024",
+      topics: [{ code: "P2.C01", name: "Chapter", level: "chapter" }],
+    });
+    put(paths.blueprint("P2"), {
+      paper: "P2",
+      attempt: "JAN-2027",
+      version: 1,
+      total_questions: 23,
+      total_marks: 30,
+      minutes: 54,
+      marks_mix: { one: 16, two: 7 },
+      cases: { min: 1, max: 2 },
+      topic_weights: [{ topic_code: "P2.C01", weight: 1, min_q: 0, max_q: 23 }],
+      difficulty_mix: { easy: 0.4, medium: 0.4, hard: 0.2 },
+      calc_share: 0,
+      case_size: { min: 3, max: 4 },
+    });
+    put(path.join(paths.conceptsDir("P2"), "P2.C01.json"), {
+      paper: "P2",
+      chapter: "P2.C01",
+      attempt: "JAN-2027",
+      prompt_version: "concepts-v2",
+      model: "m",
+      topics: [
+        {
+          topic_code: "P2.C01",
+          concepts: Array.from({ length: 20 }, (_, i) => ({
+            id: `S${i}`,
+            statement: `The rule that concept S${i} states.`,
+            type: "provision",
+            figures: [],
+            source: "rtp",
+            certainty: "sure",
+          })),
+          common_mistakes: ["mixing up the limits"],
+        },
+      ],
+    });
+    return { ctx: { env: { contentDir: root }, paths } as unknown as Ctx, paths, put };
+  };
+
+  it("gives the next batch id, the case sets and every slot with its key letter, and the same plan until the batch is written", () => {
+    const { ctx, paths, put } = setup();
+    const first = slots(ctx, "P2", 5, 1);
+    expect(first.batch_id).toBe("P2-B001");
+    expect(first.slots).toHaveLength(first.cases.flat().length + first.standalone.length);
+    expect(first.cases).toHaveLength(1);
+    for (const s of first.slots) {
+      expect(s).toMatchObject({ topic_code: "P2.C01", kind: "concept" });
+      expect(["A", "B", "C", "D"]).toContain(s.key);
+      expect([1, 2]).toContain(s.marks);
+      expect(s.concept).toMatch(/concept S\d+ states/);
+    }
+    expect(slots(ctx, "P2", 9, 0)).toEqual(first);
+    put(paths.batch("P2-B001"), {
+      batch_id: "P2-B001",
+      paper: "P2",
+      attempt: "JAN-2027",
+      applicable_from: "JAN-2027",
+      applicable_to: null,
+      blueprint_version: 1,
+      prompt_version: "gen-v4",
+      model: "claude",
+      created_at: "2026-12-21T00:00:00.000Z",
+      cases: [],
+      standalone: [],
+      skipped: [],
+    });
+    expect(slots(ctx, "P2", 5, 1).batch_id).toBe("P2-B002");
   });
 });
