@@ -22,7 +22,7 @@ insert into public.mock_ditems (mock_id, position, dquestion_id, question_no, la
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
-select ok(set_config('test.f', public.start_attempt('b1000000-0000-0000-0000-000000000001', 54, true)::text, true) is not null,
+select ok(set_config('test.f', public.start_attempt('b1000000-0000-0000-0000-000000000001', 23, true)::text, true) is not null,
   'a full-paper mock starts');
 select results_eq(format($$ select position::int, question_no::int, label from public.attempt_ditems where attempt_id = %L order by position $$,
   current_setting('test.f')), $$ values (1, 1, '(a)'), (2, 1, '(b)') $$, 'Part II keeps each item''s question and sub-part');

@@ -9,7 +9,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
 insert into public.papers (code, name, group_no) values ('X6', 'Test paper', 2);
 insert into public.topics (code, paper, title, edition) values ('X6.C01', 'X6', 'Preliminary', 'July, 2024');
 insert into public.blueprints (id, paper, attempt, version, spec)
-  values (9001, 'X6', 'JAN-2027', 1, '{"minutes": 54}');
+  values (9001, 'X6', 'JAN-2027', 1, '{"minutes": 23}');
 insert into public.questions
   (id, local_id, paper, topic_code, concept, stem, options, correct_index, explanation, marks, difficulty, kind, applicable_from)
 values
@@ -52,8 +52,10 @@ select is(public.start_attempt('b0000000-0000-0000-0000-000000000001'), current_
   'start_attempt resumes the open attempt');
 select is((select count(*)::int from public.attempt_items), 3, 'one attempt item per mock question');
 select is((select count(*)::int from public.student_questions), 3, 'the view shows only the attempt''s questions');
-select ok((select deadline_at = started_at + interval '54 minutes' from public.attempts),
-  'the deadline is 54 minutes after the start');
+select ok((select deadline_at = started_at + interval '23 minutes' from public.attempts),
+  'the exam-pace deadline is 23 minutes after the start');
+select throws_ok($$ select public.start_attempt('b0000000-0000-0000-0000-000000000001', 54) $$, 'P0001',
+  'minutes must be 23 or 180', 'the old 54-minute timer is refused');
 select lives_ok($$ select public.save_answer(current_setting('test.a1')::uuid, 1, 3) $$, 'an answer saves');
 select lives_ok($$ select public.save_answer(current_setting('test.a1')::uuid, 1, 0) $$, 'an answer changes');
 select lives_ok($$ select public.save_answer(current_setting('test.a1')::uuid, 2, 0) $$, 'a wrong answer saves');

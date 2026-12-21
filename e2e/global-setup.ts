@@ -69,7 +69,7 @@ export default async function globalSetup() {
   const { data: bp, error } = await db
     .from("blueprints")
     .upsert(
-      { paper: PAPER, attempt: "JAN-2027", version: 1, spec: { minutes: 54 } },
+      { paper: PAPER, attempt: "JAN-2027", version: 1, spec: { minutes: 23 } },
       { onConflict: "paper,attempt,version" },
     )
     .select("id")

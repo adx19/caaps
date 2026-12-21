@@ -112,7 +112,7 @@ export function buildBlueprint(input: {
     version: input.version,
     total_questions: 23,
     total_marks: 30,
-    minutes: 54,
+    minutes: 23,
     marks_mix: { one: 16, two: 7 },
     cases: shape.cases,
     case_size: shape.case_size,

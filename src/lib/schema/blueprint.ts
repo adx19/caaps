@@ -10,7 +10,7 @@ export const Blueprint = z
     version: z.number().int(),
     total_questions: z.literal(23),
     total_marks: z.literal(30),
-    minutes: z.literal(54),
+    minutes: z.literal(23),
     marks_mix: z.object({ one: z.literal(16), two: z.literal(7) }),
     cases: z.object({ min: z.number().int().nonnegative(), max: z.number().int().nonnegative() }),
     case_size: z.object({ min: z.number().int().min(3), max: z.number().int().max(6) }),

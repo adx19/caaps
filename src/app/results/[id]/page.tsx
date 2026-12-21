@@ -128,7 +128,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
     );
   }
   const minutes = Math.round((Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60_000);
-  // 54 or 180 minutes, the timer the student chose for this mock.
+  // 23 or 180 minutes (54 for attempts before 22 Dec 2026), the timer the student chose for this mock.
   const limit = a.deadline_at
     ? Math.round((Date.parse(a.deadline_at) - Date.parse(a.started_at)) / 60_000)
     : minutes;

@@ -30,7 +30,7 @@ test("after submit the student sees score, topic accuracy and every answer with 
   await submitMock(page, id);
 
   await expect(page.getByText("1 / 30 (3%)")).toBeVisible();
-  await expect(page.getByText(/Time used: \d+ of 54 min/)).toBeVisible();
+  await expect(page.getByText(/Time used: \d+ of 23 min/)).toBeVisible();
   const topic = page.getByRole("row", { name: /Test topic/ });
   await expect(topic.getByRole("rowheader")).toHaveText("Test topic");
   await expect(topic.getByRole("cell")).toHaveText(["1", "2", "50%"]);
@@ -97,7 +97,7 @@ test("a report is sent once and pauses the mock for new attempts", async ({
   const id2 = await startMock(page2, "X5 Mock 1");
   await submitMock(page2, id2);
   await page2.goto(`/papers/${PAPER}`);
-  await page2.getByRole("button", { name: "Random mock: 54 min" }).click();
+  await page2.getByRole("button", { name: "Random mock: 23 min" }).click();
   await page2.waitForURL(/random=paused/);
   await expect(page2.getByRole("main").getByRole("status")).toContainText("paused");
   await other.close();

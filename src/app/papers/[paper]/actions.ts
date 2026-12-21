@@ -8,14 +8,14 @@ import { supabaseServer } from "../../../lib/supabase/server.ts";
 
 const Id = z.guid();
 
-/** 54 minutes (exam pace) or 180 minutes (relaxed); the CAAPS score is the same. */
-const Minutes = z.coerce.number().pipe(z.union([z.literal(54), z.literal(180)]));
+/** 23 minutes (exam pace, 1 a question) or 180 minutes (relaxed); the CAAPS score is the same. */
+const Minutes = z.coerce.number().pipe(z.union([z.literal(23), z.literal(180)]));
 
 export async function startMock(mockId: string, form: FormData) {
   const supabase = await supabaseServer();
   const { data, error } = await supabase.rpc("start_attempt", {
     p_mock: Id.parse(mockId),
-    p_minutes: Minutes.parse(form.get("minutes") ?? 54),
+    p_minutes: Minutes.parse(form.get("minutes") ?? 23),
   });
   if (error) throw new Error("Could not start the mock. Please try again.");
   redirect(`/attempts/${Id.parse(data)}`);

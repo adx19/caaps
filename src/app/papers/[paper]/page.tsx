@@ -31,7 +31,7 @@ export async function generateMetadata({
 }
 
 /** Mock timers the student picks from: exam pace or relaxed. */
-const TIMERS = [54, 180] as const;
+const TIMERS = [23, 180] as const;
 
 export default async function Paper({
   params,
@@ -106,7 +106,7 @@ export default async function Paper({
         {info.code}: {info.name}
       </h1>
       <p>
-        Each mock: 23 questions, 30 marks, no negative marking. Take it in 54 minutes (exam pace) or
+        Each mock: 23 questions, 30 marks, no negative marking. Take it in 23 minutes (exam pace) or
         180 minutes (relaxed); the CAAPS score is worked out the same way.
       </p>
       {mocks.length ? (

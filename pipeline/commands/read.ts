@@ -192,7 +192,7 @@ export function blueprint(ctx: Ctx, paper: PaperCode) {
   writeJson(ctx.paths.blueprint(paper), b);
   const rows = tags.flatMap((t) => t.rows);
   console.log(
-    `${paper} blueprint v${b.version} for ${b.attempt}: 23 Qs (16 x 1 + 7 x 2), 30 marks, 54 min`,
+    `${paper} blueprint v${b.version} for ${b.attempt}: 23 Qs (16 x 1 + 7 x 2), 30 marks, 23 min`,
   );
   console.log(
     `from ${tags.length} files, ${rows.length} tagged MCQs (${tags.filter((t) => t.is_mtp).length} MTP)`,

@@ -15,7 +15,7 @@ values ('d0000000-0000-0000-0000-000000000001', 'X7-D-Q1', 'X7', 'X7.C01', 'c', 
   '[{"label": "(a)", "marks": 3, "stem": "Part a", "answer": [{"text": "==First== point", "marks": 2, "key": "k1"}, {"text": "==Second==", "marks": 1, "key": "k2"}]},
     {"label": "(b)", "marks": 2, "stem": "Part b", "answer": [{"text": "==Third==", "marks": 2, "key": "k3"}]}]'::jsonb,
   'JAN-2027');
-insert into public.blueprints (id, paper, attempt, version, spec) values (9201, 'X7', 'JAN-2027', 1, '{"minutes": 54}');
+insert into public.blueprints (id, paper, attempt, version, spec) values (9201, 'X7', 'JAN-2027', 1, '{"minutes": 23}');
 insert into public.mocks (id, paper, blueprint_id, number, title) values ('b0000000-0000-0000-0000-000000000001', 'X7', 9201, 1, 'X7 Mock 1');
 insert into public.questions
   (id, local_id, paper, topic_code, concept, stem, options, correct_index, explanation, marks, difficulty, kind, applicable_from)

@@ -7,7 +7,7 @@ insert into auth.users (id, email) values
   ('22222222-2222-2222-2222-222222222222', 's2@example.com');
 insert into public.papers (code, name, group_no) values ('X6', 'Test paper', 2);
 insert into public.topics (code, paper, title, edition) values ('X6.C01', 'X6', 'Preliminary', 'July, 2024');
-insert into public.blueprints (id, paper, attempt, version, spec) values (9001, 'X6', 'JAN-2027', 1, '{"minutes": 54}');
+insert into public.blueprints (id, paper, attempt, version, spec) values (9001, 'X6', 'JAN-2027', 1, '{"minutes": 23}');
 insert into public.questions
   (id, local_id, paper, topic_code, concept, stem, options, correct_index, explanation, marks, difficulty, kind, applicable_from)
 values ('a0000000-0000-0000-0000-000000000001', 'X6-T-Q1', 'X6', 'X6.C01', 'c', 'one', array['a','b','c','d'], 0, 'e', 1, 'easy', 'concept', 'JAN-2027');

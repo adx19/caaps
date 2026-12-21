@@ -73,7 +73,7 @@ describe("Blueprint", () => {
     version: 1,
     total_questions: 23,
     total_marks: 30,
-    minutes: 54,
+    minutes: 23,
     marks_mix: { one: 16, two: 7 },
     cases: { min: 1, max: 2 },
     case_size: { min: 3, max: 6 },
@@ -90,6 +90,9 @@ describe("Blueprint", () => {
   };
   it("accepts a consistent blueprint", () => {
     expect(Blueprint.safeParse(base).success).toBe(true);
+  });
+  it("sets the exam-pace mock to 23 minutes, one a question", () => {
+    expect(Blueprint.safeParse({ ...base, minutes: 54 }).success).toBe(false);
   });
   it("rejects weights, mixes or sections that do not add up", () => {
     expect(

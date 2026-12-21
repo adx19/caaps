@@ -6,7 +6,7 @@ select * from no_plan();
 insert into public.papers (code, name, group_no) values ('X6', 'Test paper', 2);
 insert into public.topics (code, paper, title, edition) values ('X6.C01', 'X6', 'Preliminary', 'July, 2024');
 insert into public.blueprints (id, paper, attempt, version, spec)
-  values (9001, 'X6', 'JAN-2027', 1, '{"minutes": 54}');
+  values (9001, 'X6', 'JAN-2027', 1, '{"minutes": 23}');
 insert into public.questions
   (id, local_id, paper, topic_code, concept, stem, options, correct_index, explanation, marks, difficulty, kind, applicable_from)
 values

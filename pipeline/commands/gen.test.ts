@@ -446,7 +446,7 @@ describe("slots (plans a batch for another writer)", () => {
       version: 1,
       total_questions: 23,
       total_marks: 30,
-      minutes: 54,
+      minutes: 23,
       marks_mix: { one: 16, two: 7 },
       cases: { min: 1, max: 2 },
       topic_weights: [{ topic_code: "P2.C01", weight: 1, min_q: 0, max_q: 23 }],

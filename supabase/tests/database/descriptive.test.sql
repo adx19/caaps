@@ -10,7 +10,7 @@ insert into auth.users (id, email) values
 insert into public.papers (code, name, group_no) values ('X7', 'Test paper', 2);
 insert into public.topics (code, paper, title, edition) values
   ('X7.C01', 'X7', 'Chapter one', 'July, 2024'), ('X7.C02', 'X7', 'Chapter two', 'July, 2024');
-insert into public.blueprints (id, paper, attempt, version, spec) values (9201, 'X7', 'JAN-2027', 1, '{"minutes": 54}');
+insert into public.blueprints (id, paper, attempt, version, spec) values (9201, 'X7', 'JAN-2027', 1, '{"minutes": 23}');
 insert into public.questions
   (id, local_id, paper, topic_code, concept, stem, options, correct_index, explanation, marks, difficulty, kind, applicable_from)
 values
@@ -70,7 +70,7 @@ select results_eq($$ select point from public.error_log order by point $$, $$ va
   'the error log follows the new ticks');
 
 -- Full-paper mock: Part I MCQs and Part II, one 180-minute timer.
-select ok(set_config('test.f', public.start_attempt('b0000000-0000-0000-0000-000000000001', 54, true)::text, true) is not null,
+select ok(set_config('test.f', public.start_attempt('b0000000-0000-0000-0000-000000000001', 23, true)::text, true) is not null,
   'a full-paper mock starts');
 select results_eq(format($$ select part2, round(extract(epoch from deadline_at - started_at) / 60)::int, max_score
   from public.attempts where id = %L $$, current_setting('test.f')), $$ values (true, 180, 3) $$,

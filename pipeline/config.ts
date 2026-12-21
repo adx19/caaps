@@ -45,7 +45,7 @@ export const config = {
   verifyPerCall: 8,
   explainPerCall: 10,
   /**
-   * Mock shape for the attempt (23 Qs = 16 x 1 + 7 x 2, 30 marks, 54 min are fixed in the schema). Used until
+   * Mock shape for the attempt (23 Qs = 16 x 1 + 7 x 2, 30 marks, 23 min are fixed in the schema). Used until
    * the attempt's own MTP is tagged; older-pattern papers (15 x 2) never set the shape.
    * P3: Section A (IT) and Section B (GST) carry 15 MCQ marks each; P6: Section A (FM) and Section B (SM) likewise.
    */

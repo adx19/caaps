@@ -153,7 +153,7 @@ const bp = (over: Partial<Blueprint> = {}): Blueprint =>
     version: 1,
     total_questions: 23,
     total_marks: 30,
-    minutes: 54,
+    minutes: 23,
     marks_mix: { one: 16, two: 7 },
     cases: { min: 1, max: 2 },
     case_size: { min: 3, max: 5 },
