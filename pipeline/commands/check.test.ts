@@ -67,6 +67,22 @@ describe("verifyMany (V1 batching)", () => {
     expect(sent[0]!.prompt).toContain("Item 8");
     expect(sent[0]!.prompt).not.toContain("Item 9");
   });
+
+  it("asks for the working before the answer, so the letter comes after the solving", async () => {
+    const sent: GeminiRequest[] = [];
+    const transport: Transport = {
+      async send(req) {
+        sent.push(req);
+        return JSON.stringify({ results: [verdict(1)] });
+      },
+    };
+    await verifyMany(transport, "P2", [{ q: Question.parse(q()), scenario: null, outline: "x" }]);
+    const props = (sent[0]!.jsonSchema as { properties: { results: { items: { properties: object } } } })
+      .properties.results.items.properties;
+    const keys = Object.keys(props);
+    expect(keys.indexOf("working")).toBeLessThan(keys.indexOf("answer"));
+    expect(sent[0]!.prompt).toMatch(/working: "max 80 words",\s*answer:/);
+  });
 });
 
 describe("blindChecks (main checker, then the extra ones while their quota lasts)", () => {

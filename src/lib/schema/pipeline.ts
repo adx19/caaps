@@ -72,10 +72,11 @@ export const ConceptList = z.object({
 export type ConceptList = z.infer<typeof ConceptList>;
 
 /** V1 blind verifier output. */
+/** working comes first: Gemini writes the fields in this order, so it solves before it picks a letter. */
 export const VerifierResult = z.object({
+  working: z.string(),
   answer: z.enum(["A", "B", "C", "D"]).nullable(),
   confidence: z.enum(["high", "medium", "low"]),
-  working: z.string(),
   flags: z.array(
     z.enum([
       "multiple_correct",
