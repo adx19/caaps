@@ -17,7 +17,7 @@ const roundTo = (x: number, digits: number) => {
 };
 
 /**
- * Evaluates arithmetic on named values: + - * / unary minus, brackets, min, max, round.
+ * Evaluates arithmetic on named values: + - * / unary minus, brackets, min, max, round, sqrt.
  * mathjs is used only to parse; this walker evaluates the tree and rejects every other node.
  */
 export function evaluateExpr(expr: string, scope: Readonly<Record<string, number>>): number {
@@ -51,6 +51,10 @@ export function evaluateExpr(expr: string, scope: Readonly<Record<string, number
         const name = (f.fn as unknown as { name: string }).name;
         const args = f.args.map(walk);
         if ((name === "min" || name === "max") && args.length >= 1) return Math[name](...args);
+        if (name === "sqrt" && args.length === 1) {
+          if (args[0]! < 0) throw new Error("square root of a negative number");
+          return Math.sqrt(args[0]!);
+        }
         if (name === "round" && (args.length === 1 || args.length === 2)) {
           const digits = args[1] ?? 0;
           if (!Number.isInteger(digits) || digits < 0 || digits > 6)

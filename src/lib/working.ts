@@ -5,7 +5,7 @@ export const Working = Calc.nullish().catch(null);
 
 /**
  * Arithmetic on named values, the same as the pipeline's calc check (pipeline/lib/calc.ts) but without
- * mathjs, so it can run in the browser: + - * / unary minus, brackets, min, max, round(x, 0-6).
+ * mathjs, so it can run in the browser: + - * / unary minus, brackets, min, max, round(x, 0-6), sqrt.
  */
 export function evaluate(expr: string, scope: Readonly<Record<string, number>>): number {
   const tokens =
@@ -63,6 +63,10 @@ export function evaluate(expr: string, scope: Readonly<Record<string, number>>):
     }
     take(")");
     if ((t === "min" || t === "max") && args.length) return Math[t](...args);
+    if (t === "sqrt" && args.length === 1) {
+      if (args[0]! < 0) throw new Error("square root of a negative number");
+      return Math.sqrt(args[0]!);
+    }
     if (t === "round" && args.length <= 2) {
       const digits = args[1] ?? 0;
       if (!Number.isInteger(digits) || digits < 0 || digits > 6)

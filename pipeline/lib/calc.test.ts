@@ -21,10 +21,14 @@ describe("evaluateExpr", () => {
     expect(evaluateExpr("round(a / 3, 2)", { a: 10 })).toBe(3.33);
     expect(evaluateExpr("-a + 5", { a: 2 })).toBe(3);
   });
+  it("does a square root (EOQ, Baumol), never of a negative number", () => {
+    expect(evaluateExpr("sqrt(2 * a * b / c)", { a: 36000, b: 200, c: 10 })).toBe(1200);
+    expect(() => evaluateExpr("sqrt(a - 5)", { a: 1 })).toThrow("square root of a negative number");
+    expect(() => evaluateExpr("sqrt(a, 2)", { a: 1 })).toThrow();
+  });
   it("rejects anything else", () => {
     for (const bad of [
       "a ^ 2",
-      "sqrt(a)",
       "a = 5",
       "import('fs')",
       "evaluate('1')",

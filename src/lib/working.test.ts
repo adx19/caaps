@@ -22,9 +22,20 @@ describe("evaluate (the app's copy of the pipeline's calc arithmetic)", () => {
     expect(evaluate("round(a / 3, 2)", { a: 10 })).toBe(3.33);
     expect(evaluate("-a + 5", { a: 2 })).toBe(3);
     expect(evaluate("1.5e3 + .5", {})).toBe(1500.5);
+    expect(evaluate("sqrt(2 * a * b / c)", { a: 36000, b: 200, c: 10 })).toBe(1200);
   });
   it("refuses what the pipeline refuses", () => {
-    for (const bad of ["a ^ 2", "sqrt(a)", "a b", "2a", "a / 0", "unknown + 1", "(a", "a +"])
+    for (const bad of [
+      "a ^ 2",
+      "sqrt(a - 5)",
+      "sqrt(a, 2)",
+      "a b",
+      "2a",
+      "a / 0",
+      "unknown + 1",
+      "(a",
+      "a +",
+    ])
       expect(() => evaluate(bad, { a: 1 })).toThrow();
   });
   it("gives the same value as the pipeline for any arithmetic on named values", () => {
@@ -44,6 +55,7 @@ describe("evaluate (the app's copy of the pipeline's calc arithmetic)", () => {
           sub().map((x) => `-${x}`),
           fc.tuple(sub(), sub()).map(([x, y]) => `max(${x}, ${y})`),
           sub().map((x) => `round(${x}, 2)`),
+          sub().map((x) => `sqrt(${x})`),
         ),
       };
     });
