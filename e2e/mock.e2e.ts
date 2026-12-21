@@ -12,6 +12,11 @@ test("signed-out visitors are asked to sign in", async ({ page }) => {
   await expect(page.getByText("Sign in with Google to take a mock.")).toBeVisible();
 });
 
+test("a relaxed mock runs for 180 minutes", async ({ page, student: _signedIn }) => {
+  await startMock(page, "X5 Mock 1", 180);
+  await expect(page.getByRole("timer")).toHaveText(/^1(79|80):\d\d$/);
+});
+
 test("a student takes a mock from start to score", async ({ page, db, student }) => {
   const id = await startMock(page);
   await expect(page.getByRole("timer")).toHaveText(/^5[34]:\d\d$/);

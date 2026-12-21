@@ -13,6 +13,16 @@ export const CASE_POSITIONS = [21, 22, 23];
 /** Paper X4 is practice only: no mocks, so a report filed in a practice test never pauses a X5 mock. */
 export const PRACTICE_PAPER = "X4";
 const PRACTICE_CASE_ID = "e2e00000-0000-4000-8000-000000000201";
+/** The working stored with a calculation question (gen_meta.calc): 1,000 x 15 = 15,000. */
+const CALC = {
+  calc: {
+    inputs: { fee: 1000, directors: 15 },
+    steps: [{ name: "total_fee", expr: "fee * directors" }],
+    answer: "total_fee",
+    unit: "INR",
+    tolerance: 0.5,
+  },
+};
 const pqid = (n: number) => `e2e00000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
 
 export default async function globalSetup() {
@@ -68,7 +78,9 @@ export default async function globalSetup() {
           explanation: `Test explanation ${n}.`,
           marks: p <= 16 ? 1 : 2,
           difficulty: "medium",
-          kind: "concept",
+          // Question 1 is a calculation question with its working.
+          kind: n === 1 ? "calculation" : "concept",
+          gen_meta: n === 1 ? CALC : {},
           applicable_from: "JAN-2027",
         };
       }),
@@ -127,7 +139,9 @@ export default async function globalSetup() {
         explanation: `Practice explanation ${i + 1}.`,
         marks: 1,
         difficulty: "easy",
-        kind: "concept",
+        // Every practice question is a calculation question with its working.
+        kind: "calculation",
+        gen_meta: CALC,
         applicable_from: "JAN-2027",
       })),
     ),

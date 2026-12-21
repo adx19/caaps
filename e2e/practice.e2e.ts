@@ -4,8 +4,9 @@ import { expect, test } from "./fixtures.ts";
 import { option } from "./helpers.ts";
 
 /** Starts a 10-question practice set from the paper page and returns the attempt id. */
-const startPractice = async (page: Page) => {
+const startPractice = async (page: Page, casesOnly = false) => {
   await page.goto(`/papers/${PRACTICE_PAPER}`);
+  if (casesOnly) await page.getByRole("checkbox", { name: "Case scenarios only" }).check();
   await page.getByRole("button", { name: "Practise 10 questions" }).click();
   await page.waitForURL(/\/practice\//);
   return page.url().split("/practice/")[1]!;
@@ -28,10 +29,18 @@ test("practice shows the key and explanation only after each answer is saved", a
   await expect(page.getByText("Question 1 of 10")).toBeVisible();
   // Nothing in the page (HTML or data sent with it) holds an explanation before an answer.
   expect(await page.content()).not.toContain("Practice explanation");
+  await expect(page.getByRole("table", { name: "Working" })).toHaveCount(0);
 
   const n = await shownNumber(page);
   await option(page, "A Option one").check();
   await expect(page.getByText(`Practice explanation ${n}.`)).toBeVisible();
+  // Right or wrong, the working is under the explanation.
+  await expect(
+    page
+      .getByRole("table", { name: "Working" })
+      .getByRole("row", { name: /Total fee/ })
+      .getByRole("cell"),
+  ).toHaveText(["Fee × Directors", "₹ 15,000"]);
   await expect(outcome(page)).toHaveText((n - 1) % 4 === 0 ? "Correct" : "Wrong");
   await expect(page.locator("label.option.mark-key")).toContainText("Correct");
   await expect(option(page, "B Option two")).toBeDisabled();
@@ -123,4 +132,18 @@ test("finishing shows answered, correct and time used", async ({ page, student: 
     page.getByText(`Answered 1 of 10. Correct ${(n - 1) % 4 === 0 ? 1 : 0}.`),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: `Back to ${PRACTICE_PAPER}` })).toBeVisible();
+});
+
+test("case scenarios only draws the case and nothing else", async ({
+  page,
+  db,
+  student: _signedIn,
+}) => {
+  const id = await startPractice(page, true);
+  await expect(page.getByText("Question 1 of 3")).toBeVisible();
+  await expect(page.getByText("Practice case scenario.")).toBeVisible();
+  const items = await db.from("attempt_items").select("question_id").eq("attempt_id", id);
+  expect(items.data?.map((r) => r.question_id).sort()).toEqual(
+    [1, 2, 3].map((n) => `e2e00000-0000-4000-8000-00000000030${n}`),
+  );
 });

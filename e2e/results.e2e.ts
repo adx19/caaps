@@ -30,13 +30,20 @@ test("after submit the student sees score, topic accuracy and every answer with 
   await submitMock(page, id);
 
   await expect(page.getByText("1 / 30 (3%)")).toBeVisible();
-  await expect(page.getByText(/Time used: \d+ min/)).toBeVisible();
+  await expect(page.getByText(/Time used: \d+ of 54 min/)).toBeVisible();
   const topic = page.getByRole("row", { name: /Test topic/ });
   await expect(topic.getByRole("rowheader")).toHaveText("Test topic");
   await expect(topic.getByRole("cell")).toHaveText(["1", "2", "50%"]);
 
   await expect(reviewOf(page, 1)).toContainText("Correct");
   await expect(reviewOf(page, 1)).toContainText("Test explanation 1.");
+  // Question 1 is a calculation question: its working is under the explanation; question 2 has none.
+  const working = reviewOf(page, 1).getByRole("table", { name: "Working" });
+  await expect(working.getByRole("row", { name: /Total fee/ }).getByRole("cell")).toHaveText([
+    "Fee × Directors",
+    "₹ 15,000",
+  ]);
+  await expect(reviewOf(page, 2).getByRole("table", { name: "Working" })).toHaveCount(0);
   // Marked options: icon and words on each, a 2px border, nothing on the rest.
   const optionRow = (n: number, text: string) =>
     reviewOf(page, n).locator(".review-options li").filter({ hasText: text });
@@ -90,7 +97,7 @@ test("a report is sent once and pauses the mock for new attempts", async ({
   const id2 = await startMock(page2, "X5 Mock 1");
   await submitMock(page2, id2);
   await page2.goto(`/papers/${PAPER}`);
-  await page2.getByRole("button", { name: "Start a random mock" }).click();
+  await page2.getByRole("button", { name: "Random mock: 54 min" }).click();
   await page2.waitForURL(/random=paused/);
   await expect(page2.getByRole("main").getByRole("status")).toContainText("paused");
   await other.close();

@@ -14,6 +14,7 @@ import {
 import { supabaseBrowser } from "../../../lib/supabase/browser.ts";
 import { reportQuestion } from "../../results/[id]/actions.ts";
 import { AnswerMarks, markClass } from "../../answer-marks.tsx";
+import { WorkingTable } from "../../working-table.tsx";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 const Answered = z.array(PracticeKeyRow).length(1);
@@ -178,6 +179,7 @@ export function PracticeRunner(props: Props) {
         {rev && (
           <>
             <p>{rev.explanation}</p>
+            <WorkingTable calc={rev.calc} />
             {reported.has(q.id) ? (
               <p>You reported this question.</p>
             ) : (

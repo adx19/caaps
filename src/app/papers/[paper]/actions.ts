@@ -8,9 +8,15 @@ import { supabaseServer } from "../../../lib/supabase/server.ts";
 
 const Id = z.guid();
 
-export async function startMock(mockId: string) {
+/** 54 minutes (exam pace) or 180 minutes (relaxed); the CAAPS score is the same. */
+const Minutes = z.coerce.number().pipe(z.union([z.literal(54), z.literal(180)]));
+
+export async function startMock(mockId: string, form: FormData) {
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc("start_attempt", { p_mock: Id.parse(mockId) });
+  const { data, error } = await supabase.rpc("start_attempt", {
+    p_mock: Id.parse(mockId),
+    p_minutes: Minutes.parse(form.get("minutes") ?? 54),
+  });
   if (error) throw new Error("Could not start the mock. Please try again.");
   redirect(`/attempts/${Id.parse(data)}`);
 }
@@ -21,14 +27,17 @@ export async function startPractice(paper: string, form: FormData) {
   const { data, error } = await supabase.rpc("start_practice", {
     p_paper: paper,
     p_count: PracticeCount.parse(form.get("count")),
+    p_cases_only: form.get("cases") === "on",
   });
   if (error?.message.includes("no questions to practise"))
     redirect(`/papers/${paper}?practice=none`);
+  if (error?.message.includes("no case scenarios to practise"))
+    redirect(`/papers/${paper}?practice=nocases`);
   if (error) throw new Error("Could not start practice. Please try again.");
   redirect(`/practice/${Id.parse(data)}`);
 }
 
-export async function startRandomMock(paper: string) {
+export async function startRandomMock(paper: string, form: FormData) {
   const supabase = await supabaseServer();
   const [{ data: mocks }, { data: done }, { data: held }] = await Promise.all([
     supabase.from("mocks").select("id").eq("paper", paper),
@@ -56,5 +65,5 @@ export async function startRandomMock(paper: string) {
     const someLeft = ids.some((m) => !taken.has(m));
     redirect(`/papers/${paper}?random=${someLeft ? "paused" : "none"}`);
   }
-  await startMock(pick);
+  await startMock(pick, form);
 }

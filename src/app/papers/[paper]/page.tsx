@@ -24,6 +24,9 @@ export async function generateMetadata({
   return { title: p.success ? `${p.data.code}: ${p.data.name}` : "Paper not found" };
 }
 
+/** Mock timers the student picks from: exam pace or relaxed. */
+const TIMERS = [54, 180] as const;
+
 export default async function Paper({
   params,
   searchParams,
@@ -83,13 +86,18 @@ export default async function Paper({
       <h1>
         {info.code}: {info.name}
       </h1>
-      <p>Each mock: 23 questions, 30 marks, 54 minutes. No negative marking.</p>
+      <p>
+        Each mock: 23 questions, 30 marks, no negative marking. Take it in 54 minutes (exam pace) or
+        180 minutes (relaxed); the CAAPS score is worked out the same way.
+      </p>
       {mocks.length ? (
         <>
-          <form action={startRandomMock.bind(null, paper)}>
-            <button type="submit" className="button">
-              Start a random mock
-            </button>
+          <form action={startRandomMock.bind(null, paper)} className="q-actions">
+            {TIMERS.map((t) => (
+              <button key={t} type="submit" name="minutes" value={t} className="button">
+                Random mock: {t} min
+              </button>
+            ))}
           </form>
           {random === "none" && <p role="status">You have taken every mock for this paper.</p>}
           {random === "paused" && (
@@ -105,10 +113,25 @@ export default async function Paper({
                 {paused.has(mock.id) && status(mock.id) !== "In progress" ? (
                   <span className="mock-status">Paused: a reported question is being checked.</span>
                 ) : (
-                  <form action={startMock.bind(null, mock.id)}>
-                    <button type="submit" className="button button-quiet">
-                      {status(mock.id) === "In progress" ? "Resume" : "Start"}
-                    </button>
+                  <form action={startMock.bind(null, mock.id)} className="q-actions">
+                    {status(mock.id) === "In progress" ? (
+                      <button type="submit" className="button button-quiet">
+                        Resume
+                      </button>
+                    ) : (
+                      TIMERS.map((t) => (
+                        <button
+                          key={t}
+                          type="submit"
+                          name="minutes"
+                          value={t}
+                          className="button button-quiet"
+                          aria-label={`Start: ${t} min, ${mock.title}`}
+                        >
+                          Start: {t} min
+                        </button>
+                      ))
+                    )}
                   </form>
                 )}
               </li>
@@ -123,15 +146,23 @@ export default async function Paper({
         Questions one at a time, with the key and explanation after each answer. No time limit. Not
         counted in your CAAPS score or Your ledger.
       </p>
-      <form action={startPractice.bind(null, paper)} className="q-actions">
-        {[10, 25, 50].map((n) => (
-          <button key={n} type="submit" name="count" value={n} className="button button-quiet">
-            Practise {n} questions
-          </button>
-        ))}
+      <form action={startPractice.bind(null, paper)}>
+        <label className="option option-inline">
+          <input type="checkbox" name="cases" /> Case scenarios only
+        </label>
+        <div className="q-actions">
+          {[10, 25, 50].map((n) => (
+            <button key={n} type="submit" name="count" value={n} className="button button-quiet">
+              Practise {n} questions
+            </button>
+          ))}
+        </div>
       </form>
       {practice === "none" && (
         <p role="status">Practice questions for this paper are being prepared.</p>
+      )}
+      {practice === "nocases" && (
+        <p role="status">Case scenarios for this paper are being prepared.</p>
       )}
       <p>
         <Link href="/papers">All papers</Link>

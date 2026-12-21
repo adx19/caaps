@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { Working } from "../working.ts";
 
 /** Rows the app reads from Supabase, validated where they enter. */
 export const PaperRow = z.object({ code: z.string(), name: z.string() });
@@ -44,12 +45,14 @@ export const ReviewKeyRow = z.object({
   position: z.number().int(),
   correct_index: z.number().int().min(0).max(3),
   explanation: z.string(),
+  calc: Working,
 });
 /** Practice: the key and explanation of one answered question (answer_practice, practice_review). */
 export const PracticeKeyRow = z.object({
   chosen: z.number().int().min(0).max(3),
   correct_index: z.number().int().min(0).max(3),
   explanation: z.string(),
+  calc: Working,
 });
 export type PracticeKeyRow = z.infer<typeof PracticeKeyRow>;
 export const TopicTitleRow = z.object({ code: z.string(), title: z.string() });

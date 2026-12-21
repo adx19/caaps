@@ -16,6 +16,7 @@ import {
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 import { reportQuestion } from "./actions.ts";
 import { AnswerMarks, markClass } from "../../answer-marks.tsx";
+import { WorkingTable } from "../../working-table.tsx";
 import { Motif } from "../../motif.tsx";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
@@ -60,7 +61,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
       supabase.from("student_cases").select("id, scenario"),
       supabase
         .from("student_review")
-        .select("position, correct_index, explanation")
+        .select("position, correct_index, explanation, calc")
         .eq("attempt_id", id),
       supabase.from("topics").select("code, title").eq("paper", a.paper),
       supabase.from("question_reports").select("question_id"),
@@ -88,6 +89,10 @@ export default async function Result({ params }: { params: Promise<{ id: string 
       .map((x) => x.question_id),
   );
   const minutes = Math.round((Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60_000);
+  // 54 or 180 minutes, the timer the student chose for this mock.
+  const limit = a.deadline_at
+    ? Math.round((Date.parse(a.deadline_at) - Date.parse(a.started_at)) / 60_000)
+    : minutes;
 
   return (
     <>
@@ -97,7 +102,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
         {a.score} / {a.max_score} ({Math.round((a.score / a.max_score) * 100)}%)
       </p>
       <p className="figures">
-        Time used: {Math.min(minutes, 54)} min
+        Time used: {Math.min(minutes, limit)} of {limit} min
         {a.submit_reason === "deadline" ? " (submitted at the time limit)" : ""}
       </p>
 
@@ -170,6 +175,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
                   {question.status === "retired" && " (withdrawn: full marks to everyone)"}
                 </p>
                 <p>{key.explanation}</p>
+                <WorkingTable calc={key.calc} />
                 {reported.has(question.id) ? (
                   <p>You reported this question.</p>
                 ) : (

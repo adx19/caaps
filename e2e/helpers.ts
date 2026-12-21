@@ -5,10 +5,12 @@ import { PAPER } from "./global-setup.ts";
 export const mockRow = (page: Page, title = "X5 Mock 1") =>
   page.getByRole("listitem").filter({ hasText: title });
 
-/** Starts a named mock from the paper page and returns the attempt id. */
-export const startMock = async (page: Page, title = "X5 Mock 1") => {
+/** Starts a named mock from the paper page (54 or 180 minutes) and returns the attempt id. */
+export const startMock = async (page: Page, title = "X5 Mock 1", minutes: 54 | 180 = 54) => {
   await page.goto(`/papers/${PAPER}`);
-  await mockRow(page, title).getByRole("button", { name: "Start", exact: true }).click();
+  await mockRow(page, title)
+    .getByRole("button", { name: `Start: ${minutes} min` })
+    .click();
   await page.waitForURL(/\/attempts\//);
   return page.url().split("/attempts/")[1]!;
 };

@@ -215,6 +215,7 @@ main {
 
 .mock-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding-block: var(--space-2);
@@ -223,6 +224,10 @@ main {
 
 .mock-list li > span:first-child {
   flex: 1;
+}
+
+.mock-list .q-actions {
+  margin-top: 0;
 }
 
 .score {
@@ -702,6 +707,11 @@ legend,
   background: #fff;
 }
 
+/* A single choice beside other controls (Case scenarios only): as wide as its words. */
+.option-inline {
+  width: fit-content;
+}
+
 .option:has(input:checked) {
   border-color: var(--color-green);
   background: var(--color-green-tint);
@@ -839,6 +849,32 @@ fieldset:disabled .option:not(.mark-key, .mark-wrong):hover {
 .ledger td {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* Working of a calculation question: given figures, each step in words, the answer under a double rule. */
+.working {
+  margin-block: var(--space-3);
+}
+
+.working caption {
+  padding-block: var(--space-2);
+  font-family: var(--font-heading);
+  text-align: left;
+}
+
+.ledger.working thead th:nth-child(2),
+.ledger.working td.formula {
+  text-align: left;
+}
+
+.working td.formula {
+  overflow-wrap: anywhere;
+}
+
+.working tr.answer th,
+.working tr.answer td {
+  border-top: 3px double var(--color-ink);
+  font-weight: 700;
 }
 
 .review-list {

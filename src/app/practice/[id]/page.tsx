@@ -33,7 +33,7 @@ export default async function Practice({ params }: { params: Promise<{ id: strin
     supabase.from("student_cases").select("id, scenario"),
     supabase
       .from("practice_review")
-      .select("position, chosen, correct_index, explanation")
+      .select("position, chosen, correct_index, explanation, calc")
       .eq("attempt_id", id),
     supabase.from("question_reports").select("question_id"),
   ]);
