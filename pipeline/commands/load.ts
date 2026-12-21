@@ -8,7 +8,7 @@ import {
   type PaperCode,
   Taxonomy,
 } from "../../src/lib/schema/index.ts";
-import { buildDLoad, buildLoad } from "../lib/load.ts";
+import { buildDLoad, buildLoad, buildPart2Rows } from "../lib/load.ts";
 import { exists, list, readJson } from "../store.ts";
 import { readCheck } from "./check.ts";
 import type { Ctx } from "./context.ts";
@@ -105,6 +105,13 @@ export async function load(ctx: Ctx, paper: PaperCode) {
         ),
     );
   }
+  const part2 = buildPart2Rows(mocks, new Set(dquestions.map((d) => d.local_id)));
+  if (part2.length)
+    await step("Part II items", () =>
+      db
+        .from("mock_ditems")
+        .upsert(part2, { onConflict: "mock_id,position", ignoreDuplicates: true }),
+    );
   if (rows.mock_items.length)
     await step("mock items", () =>
       db
@@ -113,6 +120,6 @@ export async function load(ctx: Ctx, paper: PaperCode) {
     );
 
   console.log(
-    `${paper}: loaded ${rows.topics.length} topics, ${rows.cases.length} cases, ${rows.questions.length} passed questions, ${dquestions.length} passed descriptive questions, ${rows.mocks.length} named mocks`,
+    `${paper}: loaded ${rows.topics.length} topics, ${rows.cases.length} cases, ${rows.questions.length} passed questions, ${dquestions.length} passed descriptive questions, ${rows.mocks.length} named mocks (${new Set(part2.map((r) => r.mock_id)).size} with Part II)`,
   );
 }

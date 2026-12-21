@@ -82,6 +82,9 @@ export const DItemRow = z.object({
   revealed_at: z.string().nullable(),
   ticks: z.array(z.string()),
   self_marks: z.number().nullable(),
+  /** In a full-paper mock: the Part II question and sub-part ("(a)") this item is. */
+  question_no: z.number().int().nullable(),
+  label: z.string().nullable(),
 });
 export type DItemRow = z.infer<typeof DItemRow>;
 export const StudentDQuestionRow = z.object({

@@ -182,3 +182,20 @@ export function buildDLoad({
     }),
   );
 }
+
+/** mock_ditems rows: each named mock's Part II items in order; every item must be a passed descriptive question. */
+export function buildPart2Rows(mocks: readonly Mock[], passed: ReadonlySet<string>) {
+  return mocks.flatMap((m) =>
+    (m.part2 ?? []).map((x, i) => {
+      if (!passed.has(x.local_id))
+        throw new Error(`${m.title}: descriptive question ${x.local_id} has not passed`);
+      return {
+        mock_id: uuidFor(`mock:${m.paper}:${m.number}`),
+        position: i + 1,
+        dquestion_id: uuidFor(`dquestion:${x.local_id}`),
+        question_no: x.question_no,
+        label: x.label,
+      };
+    }),
+  );
+}

@@ -1,11 +1,20 @@
 import path from "node:path";
-import { Batch, Blueprint, Mock, type PaperCode } from "../../src/lib/schema/index.ts";
+import {
+  Batch,
+  Blueprint,
+  DBatch,
+  DQuestion,
+  Mock,
+  type PaperCode,
+} from "../../src/lib/schema/index.ts";
 import { config } from "../config.ts";
+import { attachPart2, type DItem } from "../lib/fullmock.ts";
 import { assembleMocks, type PoolUnit } from "../lib/mocks.ts";
 import { rng } from "../lib/rng.ts";
-import { list, readJson, writeJson } from "../store.ts";
+import { exists, list, readJson, writeJson } from "../store.ts";
 import { finalQuestion, readCheck } from "./check.ts";
 import type { Ctx } from "./context.ts";
+import { DCheckFile } from "./dcheck.ts";
 import { paperBatchIds } from "./gen.ts";
 
 /** Passed questions not yet in a named mock; a case counts whole, and only if at least 3 of its questions passed. */
@@ -66,4 +75,47 @@ export function mocks(ctx: Ctx, paper: PaperCode, count: number) {
     console.log(`Wrote ${mock.title} (topic tolerance +/-${m.tolerance})`);
   }
   for (const n of [...notes, ...gaps]) console.log(n);
+  fullPaperMocks(ctx, paper);
+}
+
+/** Passed descriptive items of the paper (as checked), for Part II. */
+function passedDItems(ctx: Ctx, paper: PaperCode): DItem[] {
+  return list(ctx.paths.dbatchesDir, new RegExp(`^${paper}-D\\d{3}\\.json$`)).flatMap((f) => {
+    const id = f.replace(/\.json$/, "");
+    if (!exists(ctx.paths.check(id))) return [];
+    const check = readJson(ctx.paths.check(id), DCheckFile);
+    return readJson(ctx.paths.dbatch(id), DBatch).questions.flatMap((q0) => {
+      const s = check.items[q0.local_id];
+      if (s?.status !== "passed") return [];
+      const q = s.replacement ? DQuestion.parse(s.replacement) : q0;
+      return [
+        {
+          local_id: q.local_id,
+          marks: q.marks,
+          section: q.section ?? null,
+          topic_code: q.topic_code,
+        },
+      ];
+    });
+  });
+}
+
+/** Gives named mocks a Part II (full paper) while the passed descriptive pool allows; no item in two mocks. */
+function fullPaperMocks(ctx: Ctx, paper: PaperCode) {
+  const dir = ctx.paths.mocksDir(paper);
+  const files = list(dir, /^mock-\d{2}\.json$/);
+  const all = files.map((f) => readJson(path.join(dir, f), Mock));
+  const pool = passedDItems(ctx, paper);
+  const { added, gap } = attachPart2({ paper, mocks: all, pool, seed: Date.now() });
+  for (const [i, m] of all.entries()) {
+    const part2 = added.get(m.number);
+    if (!part2) continue;
+    writeJson(path.join(dir, files[i]!), Mock.parse({ ...m, part2 }));
+    console.log(`Added Part II to ${m.title}: full paper ready`);
+  }
+  const withPart2 = all.filter((m) => m.part2?.length || added.has(m.number)).length;
+  console.log(
+    `${paper}: ${withPart2} of ${all.length} named mocks have Part II; ${pool.length} passed descriptive items`,
+  );
+  if (gap && all.length) console.log(gap);
 }

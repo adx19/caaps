@@ -30,7 +30,7 @@ export default async function Write({ params }: { params: Promise<{ id: string }
   const [{ data: i }, { data: q }, { data: r }] = await Promise.all([
     supabase
       .from("attempt_ditems")
-      .select("position, dquestion_id, typed, revealed_at, ticks, self_marks")
+      .select("position, dquestion_id, typed, revealed_at, ticks, self_marks, question_no, label")
       .eq("attempt_id", id)
       .order("position"),
     supabase.from("student_dquestions").select("id, section, marks, stem, parts"),

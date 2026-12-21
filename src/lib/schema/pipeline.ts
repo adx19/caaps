@@ -162,5 +162,15 @@ export const Mock = z.object({
       }),
     )
     .length(23),
+  /** A full-paper mock's Part II: passed descriptive items as sub-parts of its questions, in order. */
+  part2: z
+    .array(
+      z.object({
+        question_no: z.number().int().min(1).max(8),
+        label: z.string().regex(/^\([a-h]\)$/),
+        local_id: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type Mock = z.infer<typeof Mock>;

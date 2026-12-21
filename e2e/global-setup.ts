@@ -189,8 +189,9 @@ export default async function globalSetup() {
   );
   await ok(
     db.from("mock_ditems").upsert([
-      { mock_id: MOCK_ID, position: 1, dquestion_id: dqid(1) },
-      { mock_id: MOCK_ID, position: 2, dquestion_id: dqid(2) },
+      // Part II question 1, in two sub-parts.
+      { mock_id: MOCK_ID, position: 1, dquestion_id: dqid(1), question_no: 1, label: "(a)" },
+      { mock_id: MOCK_ID, position: 2, dquestion_id: dqid(2), question_no: 1, label: "(b)" },
     ]),
   );
 }

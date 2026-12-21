@@ -97,7 +97,7 @@ export default async function Result({ params }: { params: Promise<{ id: string 
     const [{ data: di }, { data: dq }] = await Promise.all([
       supabase
         .from("attempt_ditems")
-        .select("position, dquestion_id, typed, revealed_at, ticks, self_marks")
+        .select("position, dquestion_id, typed, revealed_at, ticks, self_marks, question_no, label")
         .eq("attempt_id", id)
         .order("position"),
       supabase.from("student_dquestions").select("id, section, marks, stem, parts"),
@@ -114,7 +114,16 @@ export default async function Result({ params }: { params: Promise<{ id: string 
         .parse(di ?? [])
         .flatMap((x) => {
           const d = dById.get(x.dquestion_id);
-          return d ? [{ marks: d.marks, section: d.section, self_marks: x.self_marks }] : [];
+          return d
+            ? [
+                {
+                  marks: d.marks,
+                  section: d.section,
+                  self_marks: x.self_marks,
+                  question_no: x.question_no,
+                },
+              ]
+            : [];
         }),
     );
   }

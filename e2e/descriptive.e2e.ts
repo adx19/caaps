@@ -70,6 +70,7 @@ test("full-paper mock: Part I and Part II on one timer, Part II self-marked, tot
   await page.getByRole("link", { name: "Part II: write answers" }).click();
   await page.waitForURL(`/write/${id}`);
   await expect(page.getByRole("timer")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Question 1 \(a\)/);
   await expect(page.getByRole("button", { name: "Show model answer" })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Your answer (optional)" }).fill("Part II typed");
   await page.getByRole("link", { name: "Part I: MCQs" }).click();

@@ -35,6 +35,24 @@ describe("part2Total (ICAI choice rule)", () => {
   });
 });
 
+describe("part2Total with sub-parts", () => {
+  it("adds sub-parts into their question before applying the choice rule", () => {
+    const sub = (question_no: number, marks: number, self: number | null) => ({
+      question_no,
+      marks,
+      self_marks: self,
+      section: null,
+    });
+    // Q1 (a) 7 + (b) 7; Q2-Q6 as 14 each in two sub-parts; Q4 scored lowest and is left out.
+    const qs = [
+      sub(1, 7, 5),
+      sub(1, 7, 6),
+      ...[2, 3, 4, 5, 6].flatMap((n) => [sub(n, 6, n === 4 ? 1 : 4), sub(n, 8, n === 4 ? 1 : 5)]),
+    ];
+    expect(part2Total(qs)).toEqual({ scored: 11 + 9 * 4, max: 70, unmarked: 0 });
+  });
+});
+
 describe("blocks (stem text and tables)", () => {
   it("splits paragraphs and turns | lines into table rows", () => {
     expect(blocks("Intro line.\n\n| Item | ₹ |\n| Rent | 1,000 |\nAfter the table.")).toEqual([

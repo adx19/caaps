@@ -7,7 +7,7 @@ import {
   type Taxonomy,
 } from "../../src/lib/schema/index.ts";
 import { q as base, dq } from "../../src/lib/schema/test-fixtures.ts";
-import { buildDLoad, buildLoad, uuidFor } from "./load.ts";
+import { buildDLoad, buildLoad, buildPart2Rows, uuidFor } from "./load.ts";
 
 const q = (over: Record<string, unknown>) => base({ topic_code: "P2.C01.1", ...over });
 const sid = (n: number) => `P2-B001-Q${String(n).padStart(3, "0")}`;
@@ -255,5 +255,38 @@ describe("buildDLoad (descriptive questions)", () => {
         batches: [{ batch: dbatch, check: dcheckFile as never }],
       }),
     ).toThrow(/P1.C02 is not in the P1 taxonomy/);
+  });
+});
+
+describe("buildPart2Rows (a full-paper mock's Part II)", () => {
+  const full: Mock = {
+    ...mock,
+    part2: [
+      { question_no: 1, label: "(a)", local_id: "P2-D001-Q001" },
+      { question_no: 1, label: "(b)", local_id: "P2-D001-Q002" },
+    ],
+  };
+  it("gives each item its position, question and sub-part, under the mock's stable id", () => {
+    expect(buildPart2Rows([full, mock], new Set(["P2-D001-Q001", "P2-D001-Q002"]))).toEqual([
+      {
+        mock_id: uuidFor("mock:P2:1"),
+        position: 1,
+        dquestion_id: uuidFor("dquestion:P2-D001-Q001"),
+        question_no: 1,
+        label: "(a)",
+      },
+      {
+        mock_id: uuidFor("mock:P2:1"),
+        position: 2,
+        dquestion_id: uuidFor("dquestion:P2-D001-Q002"),
+        question_no: 1,
+        label: "(b)",
+      },
+    ]);
+  });
+  it("refuses an item that has not passed", () => {
+    expect(() => buildPart2Rows([full], new Set(["P2-D001-Q001"]))).toThrow(
+      /P2 Mock 1: descriptive question P2-D001-Q002 has not passed/,
+    );
   });
 });

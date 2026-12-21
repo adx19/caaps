@@ -150,7 +150,9 @@ export function Writer({ attemptId, paper, mode, deadline, serverNow, items: ini
 
       <article className="doc" style={{ "--doc-zoom": zoom } as React.CSSProperties}>
         <h1 ref={top} tabIndex={-1} className="doc-heading">
-          Question {index + 1} <span className="doc-marks">({marksText(item.question.marks)})</span>
+          Question {item.question_no ?? index + 1}
+          {item.label ? ` ${item.label}` : ""}{" "}
+          <span className="doc-marks">({marksText(item.question.marks)})</span>
         </h1>
         <StemText text={item.question.stem} />
         {item.question.parts.map((p, i) => (
