@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();
 
--- Fixture (as postgres): paper X7, a live mock of 3 questions (one a calculation with its working in gen_meta),
+-- Fixture (as postgres): paper X7 (14 questions, so any draw order fills a set of 10), a live mock of 3 questions (one a calculation with its working in gen_meta),
 -- one case of 3 questions and 5 standalone questions for practice.
 insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111', 's1@example.com');
 insert into public.papers (code, name, group_no) values ('X7', 'Test paper', 2);
@@ -20,7 +20,7 @@ select ('a0000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'X
   case when i = 1 then 'calculation' else 'concept' end, 'JAN-2027',
   case when i = 1 then '{"calc": {"inputs": {"fee": 1000, "directors": 15}, "steps": [{"name": "total_fee", "expr": "fee * directors"}], "answer": "total_fee", "unit": "INR", "tolerance": 0.5}}'::jsonb
        else '{}'::jsonb end
-from generate_series(1, 11) i;
+from generate_series(1, 14) i;
 insert into public.mocks (id, paper, blueprint_id, number, title)
   values ('b0000000-0000-0000-0000-000000000001', 'X7', 9101, 1, 'X7 Mock 1');
 insert into public.mock_items (mock_id, position, question_id)
@@ -63,7 +63,8 @@ select ok(set_config('test.p2', public.start_practice('X7', 10)::text, true) is 
 select is((select count(*)::int from public.attempt_items where attempt_id = current_setting('test.p2')::uuid), 10,
   'a mixed set draws 10');
 
--- The practice answer and its reload give the working too.
+-- The practice answer and its reload give the working too (a set of 25 holds all 14, question 1 included).
+select set_config('test.p2', public.start_practice('X7', 25)::text, true);
 select set_config('test.pos', (select ai.position::text from public.attempt_items ai
   where ai.attempt_id = current_setting('test.p2')::uuid and ai.question_id = 'a0000000-0000-0000-0000-000000000001'), true);
 select is(
