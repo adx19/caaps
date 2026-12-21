@@ -8,7 +8,7 @@ export default function Privacy() {
   return (
     <>
       <h1>Privacy policy</h1>
-      <p>Last updated: 13 December 2026.</p>
+      <p>Last updated: 21 December 2026.</p>
 
       <h2>Signing in</h2>
       <p>
@@ -24,7 +24,22 @@ export default function Privacy() {
           for review, and your scores.
         </li>
         <li>Reports you send about questions, with any note you add.</li>
+        <li>
+          Your answer writing practice: any answer you type, the marks you give yourself, your error
+          log and the text of any AI feedback.
+        </li>
       </ul>
+      <h2>AI feedback (beta)</h2>
+      <p>
+        If you ask for AI feedback in answer writing practice, the photo of your answer is sent to
+        Google&apos;s Gemini service, which compares it with the question&apos;s marking points.
+        CAAPS does not store the photo: it keeps only the text feedback, and the points you missed
+        go to your error log.
+      </p>
+      <p>
+        AI feedback runs on Gemini&apos;s free tier, so Google may use uploads to improve its
+        products. You agree to this before your first upload. Photograph only your answer.
+      </p>
 
       <h2>Where it is kept</h2>
       <p>
