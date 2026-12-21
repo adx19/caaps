@@ -10,6 +10,24 @@ const item = (n: number, marks: number, section: string | null = null, chapter =
   topic_code: `P1.C${String(chapter + 1).padStart(2, "0")}`,
 });
 
+describe("PART2_PATTERN (ICAI papers)", () => {
+  it("P4 and P5 are like P1 and P2: six questions of 14 marks", () => {
+    for (const p of ["P4", "P5"] as const) expect(PART2_PATTERN[p]).toEqual(PART2_PATTERN.P1!);
+  });
+  it("P6 is like P3 with sections FM (Q1-Q4) and SM (Q5-Q8): 15, 10, 10, 10 each", () => {
+    expect(PART2_PATTERN.P6!.map((q) => `${q.question_no}:${q.section}:${q.marks}`)).toEqual([
+      "1:FM:15",
+      "2:FM:10",
+      "3:FM:10",
+      "4:FM:10",
+      "5:SM:15",
+      "6:SM:10",
+      "7:SM:10",
+      "8:SM:10",
+    ]);
+  });
+});
+
 describe("assemblePart2", () => {
   it("builds six 14-mark questions for P1 from 2-4 sub-parts each, labelled (a), (b), ...", () => {
     const pool = Array.from({ length: 24 }, (_, i) => item(i, [6, 8, 7, 7, 4, 5][i % 6]!));

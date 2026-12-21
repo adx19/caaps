@@ -11,6 +11,12 @@ export const PART2_PATTERN: Partial<
     ...[15, 10, 10, 10].map((m, i) => ({ question_no: i + 1, marks: m, section: "IT" })),
     ...[15, 10, 10, 10].map((m, i) => ({ question_no: i + 5, marks: m, section: "GST" })),
   ],
+  P4: [1, 2, 3, 4, 5, 6].map((n) => ({ question_no: n, marks: 14, section: null })),
+  P5: [1, 2, 3, 4, 5, 6].map((n) => ({ question_no: n, marks: 14, section: null })),
+  P6: [
+    ...[15, 10, 10, 10].map((m, i) => ({ question_no: i + 1, marks: m, section: "FM" })),
+    ...[15, 10, 10, 10].map((m, i) => ({ question_no: i + 5, marks: m, section: "SM" })),
+  ],
 };
 
 export type DItem = { local_id: string; marks: number; section: string | null; topic_code: string };

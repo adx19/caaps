@@ -7,7 +7,7 @@ import {
   type PaperCode,
   type SectionName,
 } from "../../src/lib/schema/index.ts";
-import { config, paperConfig } from "../config.ts";
+import { config, groupOf, paperConfig } from "../config.ts";
 import { callJson } from "../gemini.ts";
 import { buildBlueprint } from "../lib/blueprint.ts";
 import { topicsFromChapters } from "../lib/taxonomy.ts";
@@ -99,17 +99,19 @@ export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
         attemptText: attempt,
       };
     }),
-    // One call per model test paper: the MTP file holds every Group I paper's set.
-    ...config.mtps.flatMap((m) =>
-      Array.from({ length: m.papers }, (_, i) => ({
-        file: path.join(ctx.env.referenceDir, "MTP", m.file),
-        name: m.papers > 1 ? `${m.source}-${i + 1}` : m.source,
-        source: m.source,
-        attempt: m.attempt,
-        is_mtp: true,
-        attemptText: `${m.attempt} Model Test Paper${m.papers > 1 ? ` ${i + 1}` : ""} (this file holds the model test papers of all Group I papers; tag only ${m.papers > 1 ? `Model Test Paper ${i + 1} of ` : ""}${paper} ${p.name}${p.sectionFiles ? ", both sections" : ""})`,
-      })),
-    ),
+    // One call per model test paper: an MTP file holds every paper of its group.
+    ...config.mtps
+      .filter((m) => m.group === groupOf(paper))
+      .flatMap((m) =>
+        Array.from({ length: m.papers }, (_, i) => ({
+          file: path.join(ctx.env.referenceDir, "MTP", m.file),
+          name: m.papers > 1 ? `${m.source}-${i + 1}` : m.source,
+          source: m.source,
+          attempt: m.attempt,
+          is_mtp: true,
+          attemptText: `${m.attempt} Model Test Paper${m.papers > 1 ? ` ${i + 1}` : ""} (this file holds the model test papers of all Group ${m.group === 1 ? "I" : "II"} papers; tag only ${m.papers > 1 ? `Model Test Paper ${i + 1} of ` : ""}${paper} ${p.name}${p.sectionFiles ? ", both sections" : ""})`,
+        })),
+      ),
   ];
   const prompt = loadPrompt("tag");
   for (const s of sources) {
@@ -217,6 +219,7 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
   const p = paperConfig(paper);
   const dir = path.join(ctx.env.referenceDir, p.dir);
   const docs = [path.join(dir, "RTP-Jan-2027.pdf")];
+  if (p.rtpCorrigendum) docs.push(path.join(dir, p.rtpCorrigendum));
   for (const f of p.statutoryUpdates ?? []) docs.push(path.join(dir, f));
   for (const d of docs)
     if (!exists(d)) throw new Error(`missing ${d}; add it to the reference folder first`);
@@ -240,7 +243,9 @@ export async function concepts(ctx: Ctx, paper: PaperCode, force: boolean) {
         statutory_update: p.statutoryUpdates
           ? `(attached PDFs ${p.statutoryUpdates.map((f) => `"${f}"`).join(" and ")})`
           : "(none for this paper)",
-        rtp: `(attached PDF "RTP-Jan-2027.pdf")`,
+        rtp: p.rtpCorrigendum
+          ? `(attached PDF "RTP-Jan-2027.pdf", with its corrigendum "${p.rtpCorrigendum}", which overrides it where they differ)`
+          : `(attached PDF "RTP-Jan-2027.pdf")`,
         outline: [`${ch.code} ${ch.name}`, ...units.map((u) => `  ${u.code} ${u.name}`)].join("\n"),
         topic_codes: JSON.stringify(targets.map((t) => t.code)),
       }),

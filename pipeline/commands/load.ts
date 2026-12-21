@@ -10,6 +10,7 @@ import {
 } from "../../src/lib/schema/index.ts";
 import { buildDLoad, buildLoad, buildPart2Rows } from "../lib/load.ts";
 import { exists, list, readJson } from "../store.ts";
+import { groupOf } from "../config.ts";
 import { readCheck } from "./check.ts";
 import type { Ctx } from "./context.ts";
 import { DCheckFile } from "./dcheck.ts";
@@ -65,7 +66,9 @@ export async function load(ctx: Ctx, paper: PaperCode) {
   };
 
   await step("paper", () =>
-    db.from("papers").upsert({ code: paper, name, group_no: 1 }, { onConflict: "code" }),
+    db
+      .from("papers")
+      .upsert({ code: paper, name, group_no: groupOf(paper) }, { onConflict: "code" }),
   );
   await step("topics", () => db.from("topics").upsert(rows.topics, { onConflict: "code" }));
   const bp = await db

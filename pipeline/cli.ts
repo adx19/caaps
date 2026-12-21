@@ -12,20 +12,20 @@ import { blueprint, concepts, tag, taxonomy } from "./commands/read.ts";
 import { QuotaStop } from "./gemini.ts";
 
 const USAGE = `Usage (pnpm <command> ...):
-  taxonomy  --paper P1|P2|P3 [--force]
-  tag       --paper P1|P2|P3 [--force]
-  blueprint --paper P1|P2|P3
-  concepts  --paper P1|P2|P3 [--force]
-  gen       --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
-  slots     --paper P1|P2|P3 --count <standalone questions> [--cases <case sets, default 1>]
+  taxonomy  --paper P1..P6 [--force]
+  tag       --paper P1..P6 [--force]
+  blueprint --paper P1..P6
+  concepts  --paper P1..P6 [--force]
+  gen       --paper P1..P6 --count <standalone questions> [--cases <case sets, default 1>]
+  slots     --paper P1..P6 --count <standalone questions> [--cases <case sets, default 1>]
             (prints the next batch's planned slots as JSON, for a batch written in the batch format with model "claude")
   check     --batch P2-B001 (MCQs) or P1-D001 (descriptive)
-  recheck   --paper P1|P2|P3 (passed questions only flash-lite saw, re-checked blind by 3.6/3.8-flash while quota lasts;
+  recheck   --paper P1..P6 (passed questions only flash-lite saw, re-checked blind by 3.6/3.8-flash while quota lasts;
             a failure is reported and hidden like a student report)
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
 retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
-  mocks     --paper P1|P2|P3 --count <named mocks>
-load      --paper P1|P2|P3
+  mocks     --paper P1..P6 --count <named mocks>
+load      --paper P1..P6
   quota     (today's Gemini requests per model and what is left)
   reports   (open student reports and the mocks they pause)
   review    --id P2-B001-Q003 --approve|--retire`;

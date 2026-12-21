@@ -60,12 +60,18 @@ export const config = {
     } as Partial<Record<PaperCode, { name: SectionName; questions: number; marks: number }[]>>,
   },
   /**
-   * Mock test paper files in reference\MTP (all Group I papers in one PDF). `attempt` is the exam the
+   * Mock test paper files in reference\MTP (all papers of one group in one PDF; tagged only for that group). `attempt` is the exam the
    * papers were set for: only those for config.attempt set the mock shape; others count for topics and style.
    */
   mtps: [
-    { file: "MTP.pdf", source: "model-test-papers-2025", attempt: "MAY-2025", papers: 8 },
-    { file: "MTP1-Jan-2027-Group1.pdf", source: "mtp1-jan-2027", attempt: "JAN-2027", papers: 1 },
+    { file: "MTP.pdf", source: "model-test-papers-2025", attempt: "MAY-2025", papers: 8, group: 1 },
+    {
+      file: "MTP1-Jan-2027-Group1.pdf",
+      source: "mtp1-jan-2027",
+      attempt: "JAN-2027",
+      papers: 1,
+      group: 1,
+    },
   ],
   papers: {
     P1: {
@@ -105,8 +111,38 @@ export const config = {
         { section: "GST", file: "Initial-Pages-Section-B-M2.pdf" },
       ] as { section: SectionName; file: string }[],
     },
+    P4: {
+      name: "Cost and Management Accounting",
+      dir: "P4-Costing",
+      edition: "July, 2024",
+      applicable: { from: "JAN-2027", to: null },
+      applicability:
+        "ICAI study material, July 2024 edition (printed as relevant for May 2026; ICAI lists it for the January 2027 examination): cost and management accounting as covered there, including the Cost Accounting Standards and cost records covered in it.",
+    },
+    P5: {
+      name: "Auditing and Ethics",
+      dir: "P5-Audit",
+      edition: "July, 2024",
+      rtpCorrigendum: "RTP-Jan-2027-corrigendum.pdf",
+      applicable: { from: "JAN-2027", to: null },
+      applicability:
+        "ICAI study material, July 2024 edition (printed as relevant for May 2026; ICAI lists it for the January 2027 examination): Standards on Auditing, the Companies Act, 2013 audit provisions and the Code of Ethics as covered there, with the January 2027 RTP and its corrigendum for later changes.",
+    },
+    P6: {
+      name: "Financial Management and Strategic Management",
+      dir: "P6-FM-SM",
+      edition: "July, 2024",
+      applicable: { from: "JAN-2027", to: null },
+      applicability:
+        "ICAI study material, July 2024 edition (printed as relevant for May 2026; ICAI lists it for the January 2027 examination): Section A Financial Management and Section B Strategic Management as covered there.",
+      sectionFiles: [
+        { section: "FM", file: "Initial-Pages-FM-M1.pdf" },
+        { section: "FM", file: "Initial-Pages-FM-M2.pdf" },
+        { section: "SM", file: "Initial-Pages-SM.pdf" },
+      ] as { section: SectionName; file: string }[],
+    },
   } as Record<
-    "P1" | "P2" | "P3",
+    PaperCode,
     {
       name: string;
       dir: string;
@@ -116,13 +152,16 @@ export const config = {
       applicability: string;
       statutoryUpdates?: string[];
       thresholdSources?: string[];
+      /** A corrigendum to the RTP, attached with it to concepts; it overrides the RTP. */
+      rtpCorrigendum?: string;
       sectionFiles?: { section: SectionName; file: string }[];
     }
   >,
 } as const;
 
+/** The paper's group: P1-P3 Group I, P4-P6 Group II. */
+export const groupOf = (paper: PaperCode): 1 | 2 => (Number(paper.slice(1)) <= 3 ? 1 : 2);
+
 export function paperConfig(paper: PaperCode) {
-  const p = config.papers[paper as "P1" | "P2" | "P3"];
-  if (!p) throw new Error(`${paper} is not set up yet (v1 covers P1, P2, P3)`);
-  return p;
+  return config.papers[paper];
 }
