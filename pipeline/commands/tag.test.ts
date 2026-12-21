@@ -7,7 +7,7 @@ import { config } from "../config.ts";
 import type { Transport } from "../gemini.ts";
 import { contentPaths } from "../store.ts";
 import type { Ctx } from "./context.ts";
-import { tag } from "./read.ts";
+import { pastPaperAttempt, tag } from "./read.ts";
 
 const row = {
   q_no: 1,
@@ -85,5 +85,24 @@ describe("tag", () => {
       attempt: "MAY-2025",
       source: "model-test-papers-2025",
     });
+  });
+});
+
+describe("pastPaperAttempt (past paper file names)", () => {
+  it("reads Jan, May, Sep and Sept", () => {
+    expect(pastPaperAttempt("P1-Jan-2026.pdf")).toBe("JAN-2026");
+    expect(pastPaperAttempt("P2-May-2026.pdf")).toBe("MAY-2026");
+    expect(pastPaperAttempt("P3-Sep-2025.pdf")).toBe("SEP-2025");
+    expect(pastPaperAttempt("P4-Sept-2026.pdf")).toBe("SEP-2026");
+    expect(pastPaperAttempt("p5-sept-2025.PDF")).toBe("SEP-2025");
+  });
+  it("ignores other files", () => {
+    for (const f of [
+      "P4-Oct-2026.pdf",
+      "P4-Sept-2026-Key.pdf",
+      "RTP-Jan-2027.pdf",
+      "P4-Septe-2026.pdf",
+    ])
+      expect(pastPaperAttempt(f)).toBeNull();
   });
 });

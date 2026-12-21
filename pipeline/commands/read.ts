@@ -76,16 +76,21 @@ function printTaxonomy(t: Taxonomy) {
 const taxonomyLines = (t: Taxonomy) =>
   t.topics.map((x) => `${x.code} ${x.name}${x.section ? ` (${x.section})` : ""}`).join("\n");
 
+/** The attempt a past paper file is for: P1-Jan-2026.pdf, P3-Sep-2025.pdf, P4-Sept-2026.pdf; else null. */
+export function pastPaperAttempt(file: string): string | null {
+  const m = /^P\d-(Jan|May|Sept?)-(\d{4})\.pdf$/i.exec(file);
+  return m ? `${m[1]!.slice(0, 3).toUpperCase()}-${m[2]}` : null;
+}
+
 export async function tag(ctx: Ctx, paper: PaperCode, force: boolean) {
   const tax = readJson(ctx.paths.taxonomy(paper), Taxonomy);
   const codes = new Set(tax.topics.map((t) => t.code));
   const p = paperConfig(paper);
   const dir = path.join(ctx.env.referenceDir, p.dir);
-  const months: Record<string, string> = { jan: "JAN", may: "MAY", sep: "SEP" };
   const sources = [
-    ...list(dir, /^P\d-(Jan|May|Sep)-\d{4}\.pdf$/i).map((f) => {
-      const [, mon, year] = f.match(/-(\w{3})-(\d{4})\./)!;
-      const attempt = `${months[mon!.toLowerCase()]}-${year}`;
+    ...list(dir, /\.pdf$/i).flatMap((f) => {
+      const attempt = pastPaperAttempt(f);
+      if (!attempt) return [];
       return {
         file: path.join(dir, f),
         name: path.basename(f, ".pdf"),
