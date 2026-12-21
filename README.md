@@ -145,4 +145,4 @@ Gemini free-tier limits are per Google Cloud project and reset at midnight Pacif
 
 ## Credits
 
-Fonts: Young Serif, Literata and Courier Prime, from Google Fonts under the SIL Open Font License 1.1 (loaded with `next/font`).
+Fonts: Young Serif, Literata and Courier Prime, from Google Fonts under the SIL Open Font License 1.1, and Tinos (answer writing pages only), from Google Fonts under the Apache License 2.0 (all loaded with `next/font`).

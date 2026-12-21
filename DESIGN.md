@@ -47,6 +47,7 @@ Colour is never the only signal: correct/wrong also carry a word or tick, answer
 - Body, questions, options, buttons: **Literata**, fallback Georgia, serif. Token `--font-body`.
 - Figures only (timer, marks, question numbers, amounts, ledger columns): **Courier Prime**, fallback "Courier New", monospace. Token `--font-figures`. Never for words or labels.
 - All three are Google Fonts under the SIL Open Font License, self-hosted through `next/font`.
+- Answer writing pages only: **Tinos** (Google Fonts, Apache License 2.0), fallback "Times New Roman", serif. Token `--font-doc`.
 
 ### Hierarchy
 
@@ -128,6 +129,16 @@ No italic accent words in headings. No all-caps labels except the "VERIFIED" sta
 - Save state: "Not saved yet: check your connection..." in ink with `role="alert"`, shown only after 3 failed tries.
 - Answer marks (results review and practice, one component `answer-marks.tsx`): the key row gets a `2px solid` green border, `--color-key-fill`, a green tick and a "Correct" tag (plus a "Your answer" tag if chosen); a wrong choice gets a `2px solid` `--color-wrong` border, `--color-wrong-fill`, a cross and a "Your answer: wrong" tag. Tags are white with a coloured border and text, 0.875rem, at the row's right end (they wrap under the option on a phone). Other options stay `1px` rows with no mark. Under the options the outcome line says "Correct", "Wrong" or "Not answered".
 
+### Answer writing (descriptive pages only)
+
+- `/write/[id]` (answer writing practice, Part II of a full-paper mock, self-marking after it): a white document panel (`.doc`, 70ch, 1px rule border) set in **Tinos** (Apache 2.0, `--font-doc`), the only place Tinos is used.
+- Sticky bar above it: timer (mock only), "Question n of N", zoom buttons A− / A+ (aria-labels Zoom out / Zoom in, steps 0.875-1.75 of 1.0625rem through `--doc-zoom`), and one link back (Part I: MCQs, Back to results, or Back to the paper).
+- One question per screen, vertical scroll; Previous / Next question at the bottom. Stem tables (`|` lines) are bordered `.doc-table`, scrolling sideways inside their own box on a phone.
+- Optional typing box under the question; it is saved 0.8 s after typing stops, on leaving the box and on leaving the page.
+- Model answer (`region` "Model answer"): a 2px green rule above, one checkbox row per marking point (44px tall), key words underlined in green (2px), "Marking key: ..." in green below the point, the working table under a numerical point. "Save my marks" then the total in a status line.
+- Full-paper results add Part I, Part II (choice rule; "n questions not marked yet") and Total in Courier Prime, with a "Mark Part II" link.
+- My error log (`/errors`): Paper and Chapter selects with a Show button (GET form), entries as ledger rows (`article`), revised entries at 75% opacity with a "Revised" badge, one quiet button "Mark revised" / "Mark not revised".
+
 ## 5. Layout Principles
 
 ### Page Composition
@@ -206,7 +217,7 @@ No drop shadows, no blur, no gradients. Depth comes from rules and white surface
 - Below 900px: single column; navigator is a bottom sheet opened by the "Questions" toggle in the sticky bar; sheet hidden with `visibility: hidden` when closed so its buttons are out of the tab order.
 - 900px and up: question left, navigator sticky on the right (`top: 4rem`), toggle hidden.
 - Touch targets at least 44px on phones; navigator cells 2.5rem (40px) grow to 2.75rem below 900px.
-- Header links wrap; no hamburger menu (only three links).
+- Header links wrap; no hamburger menu (four links when signed in: Papers, Results, Your ledger, My error log).
 
 ## 9. Quick Reference
 
