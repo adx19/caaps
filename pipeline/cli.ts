@@ -6,6 +6,7 @@ import { check, approve, retire } from "./commands/check.ts";
 import { dapprove, dcheck } from "./commands/dcheck.ts";
 import { dgen } from "./commands/dgen.ts";
 import { recheck } from "./commands/recheck.ts";
+import { unchecked } from "./commands/unchecked.ts";
 import { makeContext, quota } from "./commands/context.ts";
 import { gen, slots } from "./commands/gen.ts";
 import { grow } from "./commands/grow.ts";
@@ -27,6 +28,8 @@ const USAGE = `Usage (pnpm <command> ...):
   check     --batch P2-B001 (MCQs) or P1-D001 (descriptive) [--reserve-writer: keep the writer's model for growth]
   recheck   --paper P1..P6 (passed questions only flash-lite saw, re-checked blind by 3.6/3.8-flash while quota lasts;
             a failure is reported and hidden like a student report)
+  unchecked --paper P1..P6 (batch ids that still need check: a question with no record, or a kept MCQ with no
+            explanation verdict yet)
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
 retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
   mocks     --paper P1..P6 --count <named mocks>
@@ -117,6 +120,9 @@ try {
       break;
     case "recheck":
       await recheck(ctx, paper());
+      break;
+    case "unchecked":
+      for (const id of unchecked(ctx, paper())) console.log(id);
       break;
     case "approve":
       if (batchId().includes("-D")) dapprove(ctx, batchId(), idList());

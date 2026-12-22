@@ -25,6 +25,7 @@
     "e2e": "playwright test",
     "load": "vpx pipeline/cli.ts load",
     "recheck": "vpx pipeline/cli.ts recheck",
+    "unchecked": "vpx pipeline/cli.ts unchecked",
     "reports": "vpx pipeline/cli.ts reports",
     "review": "vpx pipeline/cli.ts review",
     "backup": "vpx pipeline/cli.ts backup",
