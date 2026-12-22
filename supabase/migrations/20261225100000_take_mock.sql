@@ -3,7 +3,7 @@
 -- start_own_mock checks it and saves it as the student's own mock, numbered after the named ones ("Mock 4", ...).
 
 -- Own mocks belong to one student; named mocks have no owner. Named mock numbers stay unique per paper, own mock
--- numbers per student, so a later named mock may share a number with a student's own one.
+-- numbers per student. What a student sees is my_mock_labels: their mocks numbered in the order they took them.
 alter table public.mocks add column owner uuid references auth.users (id) on delete cascade;
 alter table public.mocks drop constraint mocks_paper_number_key;
 create unique index mocks_named_number on public.mocks (paper, number) where owner is null;
@@ -153,8 +153,10 @@ begin
     raise exception 'a Part II question in this mock is not available';
   end if;
 
+  -- Numbered in the order this student takes mocks, as my_mock_labels shows them (above any own number so far).
   select greatest(
-    (select coalesce(max(number), 0) from public.mocks where paper = p_paper and owner is null),
+    (select count(distinct mock_id) from public.attempts
+     where user_id = v_user and paper = p_paper and mode = 'mock' and mock_id is not null),
     (select coalesce(max(number), 0) from public.mocks where paper = p_paper and owner = v_user)
   ) + 1 into v_number;
   insert into public.mocks (paper, blueprint_id, number, title, owner)
@@ -172,3 +174,32 @@ end;
 $$;
 revoke all on function public.start_own_mock(text, int, boolean, uuid[], jsonb) from public, anon;
 grant execute on function public.start_own_mock(text, int, boolean, uuid[], jsonb) to authenticated;
+
+-- The number each student sees: their mocks of a paper in the order they first started them (Mock 1, 2, ...),
+-- so a named mock loaded later never shows the same number as one of their own mocks.
+create view public.my_mock_labels with (security_invoker = false) as
+  select s.mock_id, s.paper, s.number::int as number, s.paper || ' Mock ' || s.number as title
+  from (
+    select a.mock_id, a.paper,
+      row_number() over (partition by a.paper order by min(a.started_at), a.mock_id) as number
+    from public.attempts a
+    where a.user_id = (select auth.uid()) and a.mode = 'mock' and a.mock_id is not null
+    group by a.paper, a.mock_id
+  ) s;
+revoke all on public.my_mock_labels from public, anon, authenticated;
+grant select on public.my_mock_labels to authenticated;
+
+-- Your ledger names each mock by that number too.
+create or replace view public.my_attempts with (security_invoker = false) as
+  select a.id as attempt_id, a.paper, l.title as mock_title, a.submitted_at,
+    (a.submitted_at at time zone 'Asia/Kolkata')::date as day_ist,
+    a.score, a.max_score,
+    (count(*) filter (where ai.chosen is not null and q.status <> 'retired'))::int as answered,
+    (count(*) filter (where ai.correct and q.status <> 'retired'))::int as correct,
+    greatest(0, extract(epoch from least(a.submitted_at, a.deadline_at) - a.started_at))::int as seconds
+  from public.attempts a
+  join public.my_mock_labels l on l.mock_id = a.mock_id
+  join public.attempt_items ai on ai.attempt_id = a.id
+  join public.questions q on q.id = ai.question_id
+  where a.user_id = (select auth.uid()) and a.mode = 'mock' and a.submitted_at is not null
+  group by a.id, l.title;

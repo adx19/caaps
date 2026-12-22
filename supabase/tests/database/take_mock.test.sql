@@ -132,8 +132,45 @@ select is((select title from public.mocks m join public.attempts a on a.mock_id 
 reset role;
 
 -- A later named mock can still take a number a student's own mock uses.
-select lives_ok($$ insert into public.mocks (paper, blueprint_id, number, title) values ('X7', 9201, 3, 'X7 Mock 3') $$,
+select lives_ok($$ insert into public.mocks (id, paper, blueprint_id, number, title)
+  values ('b0000000-0000-0000-0000-000000000003', 'X7', 9201, 3, 'X7 Mock 3') $$,
   'a named Mock 3 loads next to students'' own Mock 3');
+insert into public.mock_items (mock_id, position, question_id)
+  values ('b0000000-0000-0000-0000-000000000003', 1, 'a0000000-0000-0000-0000-000000000012');
+
+-- ...but each student sees their mocks numbered in the order they took them, never one number twice.
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+select public.submit_attempt(current_setting('test.a4')::uuid);
+select set_config('test.n3', public.take_mock('X7', 23)::text, true);
+select is((select mock_id from public.attempts where id = current_setting('test.n3')::uuid),
+  'b0000000-0000-0000-0000-000000000003'::uuid, 'the new named Mock 3 is served next');
+-- One test transaction gives every attempt the same now(): spread the start times in the order they were taken
+-- (student one: Mock 1, Mock 2, own 3, own 4, named Mock 3; student two: Mock 2, Mock 1, own).
+reset role;
+update public.attempts a set started_at = a.started_at + make_interval(mins => case
+    when a.user_id = '11111111-1111-1111-1111-111111111111' then
+      case when m.owner is null then (array[1, 2, 5])[m.number] else m.number end
+    else case when m.owner is null then 3 - m.number else 3 end
+  end)
+from public.mocks m where m.id = a.mock_id and a.mode = 'mock';
+set local role authenticated;
+select is((select title from public.my_mock_labels where mock_id = 'b0000000-0000-0000-0000-000000000003'),
+  'X7 Mock 5', 'to this student it is Mock 5, after their own Mocks 3 and 4');
+select is((select array_agg(number order by number) from public.my_mock_labels where paper = 'X7'),
+  array[1, 2, 3, 4, 5], 'five mocks, five different numbers');
+select public.submit_attempt(current_setting('test.n3')::uuid);
+select is((select mock_title from public.my_attempts where attempt_id = current_setting('test.n3')::uuid),
+  'X7 Mock 5', 'Your ledger shows the same number');
+
+-- Student two took named Mock 2 first (as a full paper), then Mock 1: in their order, Mock 1 and Mock 2.
+set local request.jwt.claims = '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+select is((select title from public.my_mock_labels where mock_id = 'b0000000-0000-0000-0000-000000000002'),
+  'X7 Mock 1', 'the first mock a student took is their Mock 1');
+select is((select title from public.my_mock_labels where mock_id = 'b0000000-0000-0000-0000-000000000001'),
+  'X7 Mock 2', 'the second is their Mock 2');
+select is((select count(*)::int from public.my_mock_labels), 3, 'only their own mocks are numbered');
+reset role;
 
 select * from finish();
 rollback;
