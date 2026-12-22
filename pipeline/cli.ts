@@ -3,6 +3,7 @@ import { PaperCode } from "../src/lib/schema/index.ts";
 import { backup } from "./commands/backup.ts";
 import { check, approve, retire } from "./commands/check.ts";
 import { dapprove, dcheck } from "./commands/dcheck.ts";
+import { dgen } from "./commands/dgen.ts";
 import { recheck } from "./commands/recheck.ts";
 import { makeContext, quota } from "./commands/context.ts";
 import { gen, slots } from "./commands/gen.ts";
@@ -21,6 +22,7 @@ const USAGE = `Usage (pnpm <command> ...):
   gen       --paper P1..P6 --count <standalone questions> [--cases <case sets, default 1>]
   slots     --paper P1..P6 --count <standalone questions> [--cases <case sets, default 1>]
             (prints the next batch's planned slots as JSON, for a batch written in the batch format with model "claude")
+  dgen      --paper P1..P6 --count <descriptive questions> (written by Gemini, prompt dgen)
   check     --batch P2-B001 (MCQs) or P1-D001 (descriptive)
   recheck   --paper P1..P6 (passed questions only flash-lite saw, re-checked blind by 3.6/3.8-flash while quota lasts;
             a failure is reported and hidden like a student report)
@@ -93,6 +95,9 @@ try {
       break;
     case "gen":
       await gen(ctx, paper(), int(values.count, "count"), int(values.cases, "cases"));
+      break;
+    case "dgen":
+      await dgen(ctx, paper(), int(values.count, "count"));
       break;
     case "slots":
       console.log(

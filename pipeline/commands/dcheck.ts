@@ -6,6 +6,7 @@ import { checkCalc, repairAnswer } from "../lib/calc.ts";
 import { nearestDuplicate } from "../lib/dup.ts";
 import { fill, loadPrompt } from "../prompts.ts";
 import { exists, list, readJson, writeJson, writeText } from "../store.ts";
+import { dReviewerFor } from "../lib/dplan.ts";
 import type { Ctx } from "./context.ts";
 
 /** What `check` decided for each descriptive question of a batch. */
@@ -161,6 +162,7 @@ function earlierPool(ctx: Ctx, paper: PaperCode, batchId: string) {
  */
 export async function dcheck(ctx: Ctx, batchId: string) {
   const batch = readJson(ctx.paths.dbatch(batchId), DBatch);
+  dReviewerFor(batch.model); // the reviewer never checks a batch it wrote
   const taxonomy = readJson(ctx.paths.taxonomy(batch.paper), Taxonomy);
   const state: DCheckFile = exists(ctx.paths.check(batchId))
     ? readJson(ctx.paths.check(batchId), DCheckFile)

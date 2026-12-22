@@ -6,6 +6,7 @@ export type PromptName =
   | "tag"
   | "concepts"
   | "gen"
+  | "dgen"
   | "verify"
   | "regen-note"
   | "explain"

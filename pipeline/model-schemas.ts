@@ -77,3 +77,31 @@ export const GenOut = z.object({
   skipped: z.array(z.object({ slot_index: z.number().int(), reason: z.string() })),
 });
 export type GenOut = z.infer<typeof GenOut>;
+
+/** dgen (descriptive writer) output: questions by slot, each split into parts and marking points. */
+export const DQOut = z.object({
+  slot_index: z.number().int(),
+  stem: z.string(),
+  parts: z.array(
+    z.object({
+      label: z.string().nullable(),
+      marks: z.number(),
+      stem: z.string(),
+      answer: z.array(
+        z.object({
+          text: z.string(),
+          marks: z.number(),
+          key: z.string(),
+          calc: QOut.shape.calc,
+        }),
+      ),
+    }),
+  ),
+});
+export type DQOut = z.infer<typeof DQOut>;
+
+export const DGenOut = z.object({
+  questions: z.array(DQOut),
+  skipped: z.array(z.object({ slot_index: z.number().int(), reason: z.string() })),
+});
+export type DGenOut = z.infer<typeof DGenOut>;
