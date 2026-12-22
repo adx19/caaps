@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { growOrder } from "./grow.ts";
+import { dStats, growOrder } from "./grow.ts";
 
 const s = (paper: string, live: number, max_seen: number) => ({ paper, live, max_seen });
 
@@ -13,6 +13,12 @@ describe("growOrder", () => {
     expect(growOrder([s("P2", 60, 40), s("P3", 50, 45)], 46, new Set(["P3"]))).toEqual([
       { paper: "P2", live: 60, max_seen: 40, unseen: 20 },
     ]);
+  });
+
+  test("descriptive growth reads the descriptive counts with its own threshold", () => {
+    const stats = [{ paper: "P1", live: 200, max_seen: 0, dlive: 40, dmax_seen: 20 }];
+    expect(growOrder(stats, 46, new Set()).map((x) => x.paper)).toEqual([]);
+    expect(growOrder(dStats(stats), 30, new Set()).map((x) => x.unseen)).toEqual([20]);
   });
 
   test("ignores papers that are not P1 to P6", () => {
