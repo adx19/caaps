@@ -67,6 +67,7 @@ Run in this order per paper. Every command that calls Gemini saves its progress 
 - **Passed**: verifier agrees, high confidence, no flags, all code checks pass.
 - **Held**: verifier agrees with medium confidence, or the explanation is still flagged after one rewrite. Not used until approved.
 - Anything else gets one regeneration with the failure note; if that also fails, the question is **dropped** and the reason goes in the report.
+- A question Claude wrote that only gemini-3.5-flash-lite rejects (code checks passed) is **held** until gemini-3.6-flash or gemini-3.8-flash check it, on that run or a later one with quota: they agree = passed, they all give another answer = dropped, otherwise held for review with each checker's working.
 
 ### Named mocks
 
