@@ -24,3 +24,20 @@ describe("papers", () => {
     expect(config.mtps.every((m) => m.group === 1)).toBe(true);
   });
 });
+
+describe("P3 applicability for the January 2027 examination", () => {
+  const a = paperConfig("P3").applicability;
+  it("uses the RTP cut-off of 30.6.2026 for income-tax and GST", () => {
+    const block = a.split("Current law facts")[0]!;
+    expect(block.match(/up to 30\.6\.2026/g)?.length).toBe(2);
+    expect(a).not.toMatch(/amendments up to 31\.10\.2025|effective up to 31\.10\.2025/);
+  });
+  it("gives the checkers the approved current law facts sheet, with its sources", () => {
+    expect(a).toContain("Current law facts");
+    expect(a).toContain(
+      "Default regime (s.115BAC) slabs: up to ₹ 4 lakh nil; 4-8 lakh 5%; 8-12 lakh 10%; 12-16 lakh 15%; 16-20 lakh 20%; 20-24 lakh 25%; above ₹ 24 lakh 30%. [RTP p22]",
+    );
+    expect(a).toContain("[SU-GST p6-8]");
+    expect(paperConfig("P2").applicability).not.toContain("Current law facts");
+  });
+});
