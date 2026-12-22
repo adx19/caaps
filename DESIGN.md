@@ -8,7 +8,7 @@ Source: the locked design direction in the project scope (5 Dec 2026) and the to
 - Calm and exam-like. Nothing flashes, nothing is red, nothing moves during a mock.
 - Recognisable by: serif headings, typewriter figures, thin ruled lines, double rules under totals, and one faint CA object behind each page (ledger table, T-account, balance sheet).
 - Density: reading density, not dashboard density. One column of text at a readable measure.
-- Light theme only in v1. Dark theme (Night ledger) is v2.
+- Light theme (Ledger paper) and dark theme (Night ledger), on every page including mocks and answer writing. The system setting decides until the student presses "Dark theme" or "Light theme" in the footer; that choice is remembered in this browser.
 
 ## 2. Color Palette & Roles
 
@@ -24,8 +24,8 @@ Source: the locked design direction in the project scope (5 Dec 2026) and the to
 | `--color-wrong` (Deep coral)    | `#984A38` | Wrong choice: 2px border, cross and "Your answer: wrong". Coral darkened for sunlight     |
 | `--color-wrong-fill`            | `#F8E6E1` | Light coral fill of a wrong choice                                                        |
 | `--color-key-fill`              | `#E3EFE8` | Light green fill of the key                                                               |
-| `--color-night` (Night ledger)  | `#141C2B` | Dark theme background (v2 only)                                                           |
-| Surface white                   | `#FFFFFF` | Case box and navigator cells (raised from paper)                                          |
+| `--color-night` (Night ledger)  | `#141C2B` | Dark theme page background                                                                |
+| `--color-surface` (Surface)     | `#FFFFFF` | Cards, case box, navigator cells, fields (raised from paper)                              |
 
 Contrast on `--color-paper` (WCAG 2.2):
 
@@ -36,6 +36,26 @@ Contrast on `--color-paper` (WCAG 2.2):
 - Coral: about 3.3:1. Borders, ticks and icons only; the text next to it stays ink.
 - Answer marks (checked by `src/lib/marks.test.ts`): green on paper 5.9:1 and on its fill 5.3:1; deep coral on paper 5.8:1 and on its fill 5.2:1; ink on either fill over 11:1. All pass AA for text and 3:1 for borders and icons, with room for bright sunlight.
 - Rule: about 1.2:1. Decoration only. Never the only border that shows where a control is.
+
+### Night ledger (dark theme)
+
+Set as `<html data-theme="dark">` by a small script in `<head>` before the page paints. Only these tokens change; every rule uses the tokens, so no page needs its own dark styles. Checked in both themes by `src/lib/theme.test.ts` (tokens) and `e2e/theme.e2e.ts` (the contrast each page actually renders, laptop and phone).
+
+| Token                | Hex       | Contrast                                    |
+| -------------------- | --------- | ------------------------------------------- |
+| `--color-paper`      | `#141C2B` | Page background; words on green buttons 8:1 |
+| `--color-surface`    | `#1C2638` | Cards and fields                            |
+| `--color-rule`       | `#3A4963` | Decoration only                             |
+| `--color-ink`        | `#E4E9E5` | 13.9:1 on paper, 12.4:1 on surface          |
+| `--color-green`      | `#72C29C` | 8:1 on paper, 7.2:1 on surface              |
+| `--color-brass`      | `#D9A94C` | 7.9:1 on paper                              |
+| `--color-pencil`     | `#D98478` | Motifs only                                 |
+| `--color-coral`      | `#E0907C` | Outcome line only                           |
+| `--color-key-fill`   | `#1E3A2E` | Green on it 5.8:1, ink 10:1                 |
+| `--color-wrong`      | `#EF9A86` | 7.8:1 on paper, 6.4:1 on its fill           |
+| `--color-wrong-fill` | `#3D2622` | Ink on it 11.4:1                            |
+
+Motifs drop from 7% to 5% opacity on the dark ground, where light lines read stronger.
 
 Colour is never the only signal: correct/wrong also carry a word or tick, answered/marked also carry a shape or label.
 
