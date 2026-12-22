@@ -93,12 +93,11 @@ export async function load(ctx: Ctx, paper: PaperCode) {
         `${m.title} uses blueprint version ${m.blueprint_version}, not ${bp.data.version}`,
       );
     await step(m.title, () =>
-      db
-        .from("mocks")
-        .upsert(
-          { id: m.id, paper, blueprint_id: bp.data.id, number: m.number, title: m.title },
-          { onConflict: "paper,number", ignoreDuplicates: true },
-        ),
+      db.from("mocks").upsert(
+        { id: m.id, paper, blueprint_id: bp.data.id, number: m.number, title: m.title },
+        // The id comes from paper and number, so a named mock already loaded is skipped.
+        { onConflict: "id", ignoreDuplicates: true },
+      ),
     );
   }
   const part2 = buildPart2Rows(mocks, new Set(dquestions.map((d) => d.local_id)));
