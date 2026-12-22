@@ -137,6 +137,22 @@ Vercel builds every push to `main`. The Vercel project has only two environment 
 
 If the site's address changes, update it in Supabase (Authentication > URL Configuration: Site URL and Redirect URLs `<site>/auth/callback`) and in the Google OAuth client (Authorized JavaScript origins).
 
+### Backups
+
+`pnpm backup` (needs Docker running and `supabase login`) dumps the hosted database into a clone of a separate **private** repository (default `../caaps-private`, change with `--dir`): `dumps/<India date>/schema.sql` and `data.sql`, the newest 14 kept, plus a copy of the content folder in `content/`. It then commits and pushes there. A second run on the same day keeps that day's dump and only refreshes the content copy. The command refuses any clone whose remote is not the private repository; dumps and content never go into this repository or into CI artifacts. The data dump includes sign-in accounts (`auth.users`), so keep the backup repository private.
+
+To restore a backup into the local stack (Docker running, run in this folder; `<day>` is a dump folder):
+
+```sh
+pnpm exec supabase start
+pnpm exec supabase db reset --local        # tables from the migrations, nothing else
+docker cp supabase/restore-prelude.sql supabase_db_caaps:/tmp/prelude.sql
+docker cp ../caaps-private/dumps/<day>/data.sql supabase_db_caaps:/tmp/data.sql
+docker exec supabase_db_caaps psql -U postgres -d postgres -v ON_ERROR_STOP=1 -1 -f /tmp/prelude.sql -f /tmp/data.sql
+```
+
+`restore-prelude.sql` empties the tables the dump fills (including rows the migrations seed), and the whole restore runs in one transaction, so a failure leaves the database as it was. To restore the hosted project, build its tables first with `pnpm exec supabase db push --remote` (a new project needs every migration), then run the same two files with `psql` against the project's connection string from the dashboard (Connect), for example through `docker run --rm -it -v <folder with both files>:/d postgres:17 psql "<connection string>" -v ON_ERROR_STOP=1 -1 -f /d/restore-prelude.sql -f /d/data.sql`. The connection string holds the database password: type it in, never save it in a file. `schema.sql` is for reference: the migrations are the source of the tables. Run `pnpm db:test` only after `pnpm exec supabase db reset --local`, since the database tests expect an empty database.
+
 ### Free tier
 
 Supabase free projects pause after a week without activity; open the dashboard and restore the project if the site stops loading data.

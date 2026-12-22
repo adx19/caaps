@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import { PaperCode } from "../src/lib/schema/index.ts";
+import { backup } from "./commands/backup.ts";
 import { check, approve, retire } from "./commands/check.ts";
 import { dapprove, dcheck } from "./commands/dcheck.ts";
 import { recheck } from "./commands/recheck.ts";
@@ -28,7 +29,8 @@ retire    --batch P2-B001 --ids P2-B001-Q006 --reason "out of Inter scope"
 load      --paper P1..P6
   quota     (today's Gemini requests per model and what is left)
   reports   (open student reports and the mocks they pause)
-  review    --id P2-B001-Q003 --approve|--retire`;
+  review    --id P2-B001-Q003 --approve|--retire
+  backup    [--dir <clone of the private backup repo, default ../caaps-private>] (needs Docker running)`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -43,6 +45,7 @@ const { positionals, values } = parseArgs({
     id: { type: "string" },
     approve: { type: "boolean", default: false },
     retire: { type: "boolean", default: false },
+    dir: { type: "string", default: "../caaps-private" },
   },
 });
 
@@ -128,6 +131,9 @@ try {
       if (values.approve === values.retire)
         throw new Error(`give one of --approve or --retire\n${USAGE}`);
       await review(ctx, need(values.id, "id"), values.approve ? "approved" : "retired");
+      break;
+    case "backup":
+      backup(ctx, values.dir);
       break;
     default:
       console.log(USAGE);
