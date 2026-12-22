@@ -148,6 +148,15 @@ describe("blindChecks (main checker, then the extra ones while their quota lasts
     expect(out[2]!.skipped).toEqual([]);
   });
 
+  it("skips a reserved model without calling it and records it as skipped", async () => {
+    const { sent, transport } = fake();
+    const out = await blindChecks(transport, "P1", items, "claude", [verify3]);
+    expect(sent.map((r) => r.model)).toEqual([verify, verify2]);
+    expect(out[0]!.checks.map((c) => c.model)).toEqual([verify, verify2]);
+    expect(out[0]!.skipped).toEqual([verify3]);
+    expect(out[2]!.skipped).toEqual([]);
+  });
+
   it("keeps the verdicts an extra checker gave before its quota ran out", async () => {
     const ten = Array.from({ length: 10 }, (_, i) => item(i + 1, 1));
     const { transport } = fake({ [verify2]: 1 });
@@ -261,6 +270,87 @@ describe("check on a batch written by Claude", () => {
     expect(state.items["P2-B001-Q003"]!.status).toBe("dropped");
     expect(state.items["P2-B001-Q003"]!.regenerated).toBe(false);
     expect(state.items["P2-B001-Q003"]!.reason).toMatch(/written by Claude: write a new question/);
+  });
+});
+
+describe("check with the writer's model reserved for growth", () => {
+  const { verify, verify2, explain, generate } = config.models;
+  beforeAll(() => {
+    for (const m of [verify, verify2, explain, generate]) config.rpm[m] = 6_000_000;
+  });
+  afterAll(() => {
+    for (const m of [verify, verify2, explain, generate]) delete config.rpm[m];
+  });
+
+  it("asks the writer for no rewrite: a rejected question and a flagged explanation wait for the next run", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "caaps-check-"));
+    const paths = contentPaths(root);
+    mkdirSync(path.dirname(paths.taxonomy("P2")), { recursive: true });
+    writeFileSync(
+      paths.taxonomy("P2"),
+      JSON.stringify({
+        paper: "P2",
+        edition: "July, 2024",
+        topics: [{ code: "P2.C03", name: "Directors", level: "chapter" }],
+      }),
+    );
+    const batch = {
+      batch_id: "P2-B001",
+      paper: "P2",
+      attempt: "JAN-2027",
+      applicable_from: "JAN-2027",
+      applicable_to: null,
+      blueprint_version: 1,
+      prompt_version: "gen-v5",
+      model: generate,
+      created_at: "2026-12-21T00:00:00.000Z",
+      cases: [],
+      standalone: [
+        q({ local_id: "P2-B001-Q001" }),
+        q({ local_id: "P2-B001-Q002", stem: "Which board meeting needs a quorum of one third?" }),
+        q({
+          local_id: "P2-B001-Q003",
+          stem: "Which company needs a company secretary in whole-time employment?",
+        }),
+      ],
+      skipped: [],
+    };
+    mkdirSync(paths.batchesDir, { recursive: true });
+    writeFileSync(paths.batch("P2-B001"), JSON.stringify(batch));
+    const sent: GeminiRequest[] = [];
+    const transport: Transport = {
+      async send(req) {
+        sent.push(req);
+        const n = (req.prompt.match(/^Item \d+$/gm) ?? []).length;
+        // the explanation check flags Q002's explanation (item 2)
+        if (/^Key: [A-D]$/m.test(req.prompt))
+          return JSON.stringify({
+            results: Array.from({ length: n }, (_, k) => ({
+              item: k + 1,
+              ok: k !== 1,
+              wrong_statement: k === 1 ? "wrong section" : null,
+            })),
+          });
+        // every checker answers C, the key; flash-lite rejects Q003 (item 3)
+        return JSON.stringify({
+          results: Array.from({ length: n }, (_, k) => ({
+            ...verdict(k + 1),
+            answer: req.model === verify && k === 2 ? "B" : "C",
+          })),
+        });
+      },
+    };
+    const ctx = {
+      env: { contentDir: root, referenceDir: root },
+      paths,
+      transport: () => transport,
+    } as unknown as Ctx;
+    await check(ctx, "P2-B001", [generate]);
+    const state = CheckFile.parse(JSON.parse(readFileSync(paths.check("P2-B001"), "utf8")));
+    expect(sent.some((r) => r.model === generate)).toBe(false);
+    expect(state.items["P2-B001-Q001"]!.status).toBe("passed");
+    expect(state.items["P2-B001-Q002"]).toBeUndefined();
+    expect(state.items["P2-B001-Q003"]).toBeUndefined();
   });
 });
 

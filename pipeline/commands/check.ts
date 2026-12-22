@@ -121,14 +121,16 @@ export type BlindResult = { checks: { model: string; v: VerifierResult }[]; skip
 /**
  * All blind checks for one round, each a fresh call with no key or explanation, never on the writer's
  * model: the main checker on every item, then each extra checker on the items not yet rejected, while its
- * daily quota lasts (out of quota or no verdict = recorded as skipped). undefined = the main checker
- * returned no verdict: checked on the next run.
+ * daily quota lasts (out of quota or no verdict = recorded as skipped). A `reserved` model is kept for the
+ * writer (growth) and skipped without a call. undefined = the main checker returned no verdict: checked on the
+ * next run.
  */
 export async function blindChecks(
   transport: Transport,
   paper: PaperCode,
   items: readonly Item[],
   writer: string,
+  reserved: readonly string[] = [],
 ): Promise<(BlindResult | undefined)[]> {
   const { main, extra } = checkersFor(writer);
   const out: (BlindResult | undefined)[] = (await verifyMany(transport, paper, items, main)).map(
@@ -139,6 +141,10 @@ export async function blindChecks(
       out[i] && decideAll(it.q.correct_index, out[i].checks, []).status !== "retry" ? [i] : [],
     );
     if (!open.length) break;
+    if (reserved.includes(model)) {
+      for (const i of open) out[i]!.skipped.push(model);
+      continue;
+    }
     const vs = await verifyMany(
       transport,
       paper,
@@ -299,7 +305,12 @@ async function regenerate(
     : `regenerated question invalid: ${parsed.error.issues[0]?.message}`;
 }
 
-export async function check(ctx: Ctx, batchId: string) {
+/**
+ * `pnpm check --batch`. With `reserved` (`--reserve-writer`: the daily run, before growth), those models are
+ * kept for the writer: they check nothing, and a question that needs the writer (a regeneration or an
+ * explanation rewrite) is left unrecorded, so a later run checks it again with the quota growth left.
+ */
+export async function check(ctx: Ctx, batchId: string, reserved: readonly string[] = []) {
   const batch = readJson(ctx.paths.batch(batchId), Batch);
   const paper = batch.paper;
   const taxonomy = readJson(ctx.paths.taxonomy(paper), Taxonomy);
@@ -346,6 +357,7 @@ export async function check(ctx: Ctx, batchId: string) {
       paper,
       toVerify.map((c) => ({ q: c.it.current, scenario: c.it.scenario, outline: c.it.outline })),
       batch.model,
+      reserved,
     );
     for (const { it, rules } of checked) {
       const id = it.q.local_id;
@@ -375,6 +387,15 @@ export async function check(ctx: Ctx, batchId: string) {
       if (d.status === "retry" && writer === "claude") {
         // Gemini never rewrites a question Claude wrote: it is dropped, its concept is free for a new batch.
         d.reason = `${d.reason} | written by Claude: write a new question in a later batch`;
+      } else if (
+        d.status === "retry" &&
+        !it.regenerated &&
+        reserved.includes(config.models.generate)
+      ) {
+        console.log(
+          `  ${id}: needs regenerating (${d.reason}); waits for the writer's quota, checked on a later run`,
+        );
+        continue;
       } else if (d.status === "retry" && !it.regenerated) {
         console.log(`  ${id} regenerating: ${d.reason}`);
         const regen = await regenerate(
@@ -428,7 +449,7 @@ export async function check(ctx: Ctx, batchId: string) {
     }
     round = next;
   }
-  await explanationPass(ctx, paper, batchId, items, state, writer);
+  await explanationPass(ctx, paper, batchId, items, state, writer, reserved);
   writeReport(ctx, batch, state);
   console.log(`Report: ${ctx.paths.report(batchId)}`);
 }
@@ -445,6 +466,7 @@ async function explanationPass(
   items: readonly Item[],
   state: CheckFile,
   writer: "claude" | "gemini",
+  reserved: readonly string[],
 ) {
   const kept = items
     .filter(({ q }) => {
@@ -460,8 +482,9 @@ async function explanationPass(
   const flagged = kept.flatMap((it, i) =>
     first[i] && !first[i].ok ? [{ ...it, note: first[i].note ?? "" }] : [],
   );
+  const waits = writer === "gemini" && reserved.includes(config.models.generate);
   const texts =
-    flagged.length && writer === "gemini"
+    flagged.length && writer === "gemini" && !waits
       ? await rewriteExplanations(ctx.transport(), paper, flagged, config.models.generate)
       : [];
   const fixed = flagged.flatMap((it, i) =>
@@ -478,6 +501,13 @@ async function explanationPass(
     const s = state.items[id]!;
     if (v.ok) {
       s.explanation = { ok: true, note: null, rewritten: false };
+      continue;
+    }
+    if (waits) {
+      delete state.items[id];
+      console.log(
+        `  ${id}: explanation flagged (${v.note}); the rewrite waits for the writer's quota, checked on a later run`,
+      );
       continue;
     }
     const fi = fixed.findIndex((f) => f.q.local_id === id);

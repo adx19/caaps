@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { config } from "./config.ts";
 import { PaperCode } from "../src/lib/schema/index.ts";
 import { backup } from "./commands/backup.ts";
 import { check, approve, retire } from "./commands/check.ts";
@@ -23,7 +24,7 @@ const USAGE = `Usage (pnpm <command> ...):
   slots     --paper P1..P6 --count <standalone questions> [--cases <case sets, default 1>]
             (prints the next batch's planned slots as JSON, for a batch written in the batch format with model "claude")
   dgen      --paper P1..P6 --count <descriptive questions> (written by Gemini, prompt dgen)
-  check     --batch P2-B001 (MCQs) or P1-D001 (descriptive)
+  check     --batch P2-B001 (MCQs) or P1-D001 (descriptive) [--reserve-writer: keep the writer's model for growth]
   recheck   --paper P1..P6 (passed questions only flash-lite saw, re-checked blind by 3.6/3.8-flash while quota lasts;
             a failure is reported and hidden like a student report)
   approve   --batch P2-B001 --ids P2-B001-Q003,P2-B001-Q007
@@ -33,7 +34,7 @@ load      --paper P1..P6
   quota     (today's Gemini requests per model and what is left)
   reports   (open student reports and the mocks they pause)
   review    --id P2-B001-Q003 --approve|--retire
-  grow      (one Gemini MCQ batch per paper whose most active student has few unseen questions left)
+  grow      [--plan] (one Gemini batch per paper whose most active student has few unseen questions left; --plan only prints them)
   backup    [--dir <clone of the private backup repo, default ../caaps-private>] (needs Docker running)`;
 
 const { positionals, values } = parseArgs({
@@ -49,6 +50,8 @@ const { positionals, values } = parseArgs({
     id: { type: "string" },
     approve: { type: "boolean", default: false },
     retire: { type: "boolean", default: false },
+    "reserve-writer": { type: "boolean", default: false },
+    plan: { type: "boolean", default: false },
     dir: { type: "string", default: "../caaps-private" },
   },
 });
@@ -110,7 +113,7 @@ try {
       break;
     case "check":
       if (batchId().includes("-D")) await dcheck(ctx, batchId());
-      else await check(ctx, batchId());
+      else await check(ctx, batchId(), values["reserve-writer"] ? [config.models.generate] : []);
       break;
     case "recheck":
       await recheck(ctx, paper());
@@ -140,7 +143,7 @@ try {
       await review(ctx, need(values.id, "id"), values.approve ? "approved" : "retired");
       break;
     case "grow":
-      await grow(ctx);
+      await grow(ctx, values.plan);
       break;
     case "backup":
       backup(ctx, values.dir);
