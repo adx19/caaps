@@ -72,6 +72,10 @@ Run in this order per paper. Every command that calls Gemini saves its progress 
 
 Each named mock has exactly 23 questions (16 of 1 mark, 7 of 2 marks, 30 marks, 23 minutes at exam pace or 180 relaxed), exact section counts for P3, topic counts within the blueprint's limits (or within 1 of weight x 23), difficulty mix within 2 questions, whole case sets only, and no question that appears in another named mock of the paper.
 
+### Take mock
+
+The paper page has one "Take mock" button (23 or 180 minutes, or the full paper). It resumes an open mock, else serves the student's next untaken named mock in order (the same for everyone, paused mocks skipped; a full paper takes the next named mock with Part II). Once every named mock is taken, the server builds a fresh mock for that student by the same rules (`buildOwnMock` in `src/lib/own-mock.ts`, reusing the named-mock assembler, no AI), from questions they have not taken first, and `start_own_mock` checks it before saving it as their own "Mock 4", "Mock 5" and so on. Own mocks are private to the student (`mocks.owner`); results, Your ledger and the error log treat them like any mock. A named mock loaded later may share a number with a student's own mock.
+
 ## Code layout
 
 - `src/lib/schema/`: Zod schemas shared by the pipeline and the app (question, case, batch, blueprint, tags, concepts, check results, mocks).
