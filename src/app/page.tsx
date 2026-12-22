@@ -121,7 +121,7 @@ export default function Home() {
         <ul className="features">
           <li>
             <h3>Timed mocks</h3>
-            <p>23 questions against a 23-minute clock. Answers save as you go.</p>
+            <p>23 questions, one minute each. Answers save as you go.</p>
           </li>
           <li>
             <h3>Instant topic accuracy</h3>

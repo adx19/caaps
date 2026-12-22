@@ -8,6 +8,7 @@ test("the home page says what CAAPS is and how its questions are made", async ({
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(main).toContainText("23 questions, 30 marks, 23 or 180 minutes");
+  await expect(main).toContainText("23 questions, one minute each.");
 
   const sample = main.getByRole("complementary", { name: "Sample question" });
   await expect(sample).toContainText("Sample");
