@@ -8,6 +8,24 @@ export const MOCK_ID = "e2e00000-0000-4000-8000-000000000100";
 export const MOCK2_ID = "e2e00000-0000-4000-8000-000000000101";
 const CASE_ID = "e2e00000-0000-4000-8000-000000000200";
 const qid = (n: number) => `e2e00000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+/**
+ * A blueprint "Take mock" can build a student's own mock from once Mocks 1 and 2 are taken: one chapter, all
+ * medium, one case. Its paper field only has to pass the schema; the server uses the page's paper.
+ */
+const SPEC = {
+  paper: "P1",
+  attempt: "JAN-2027",
+  version: 1,
+  total_questions: 23,
+  total_marks: 30,
+  minutes: 23,
+  marks_mix: { one: 16, two: 7 },
+  cases: { min: 1, max: 1 },
+  case_size: { min: 3, max: 3 },
+  topic_weights: [{ topic_code: "X5.C01", weight: 1 }],
+  difficulty_mix: { easy: 0, medium: 1, hard: 0 },
+  calc_share: 0,
+};
 /** Positions 21 to 23 of mock 1 share one case. */
 export const CASE_POSITIONS = [21, 22, 23];
 /** Paper X4 is practice only: no mocks, so a report filed in a practice test never pauses a X5 mock. */
@@ -69,7 +87,7 @@ export default async function globalSetup() {
   const { data: bp, error } = await db
     .from("blueprints")
     .upsert(
-      { paper: PAPER, attempt: "JAN-2027", version: 1, spec: { minutes: 23 } },
+      { paper: PAPER, attempt: "JAN-2027", version: 1, spec: SPEC },
       { onConflict: "paper,attempt,version" },
     )
     .select("id")

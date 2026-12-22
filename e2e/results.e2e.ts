@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { PAPER } from "./global-setup.ts";
 import { expect, test } from "./fixtures.ts";
-import { mockRow, option, startMock, submitMock } from "./helpers.ts";
+import { option, startMock, submitMock } from "./helpers.ts";
 
 const reviewOf = (page: Page, n: number) =>
   page.getByRole("article").filter({ hasText: `Test question ${n}?` });
@@ -69,8 +69,9 @@ test("a report is sent once and pauses the mock for new attempts", async ({
   student,
   signInStudent,
 }) => {
-  // Student one takes mock 2 (its questions are its own) and reports question 24.
-  const id = await startMock(page, "X5 Mock 2");
+  // Student one takes mock 1, then "Take mock" serves mock 2 (its questions are its own); they report question 24.
+  await submitMock(page, await startMock(page));
+  const id = await startMock(page);
   await submitMock(page, id);
   const q = reviewOf(page, 24);
   await q.getByText("Report this question").click();
@@ -87,18 +88,29 @@ test("a report is sent once and pauses the mock for new attempts", async ({
     .eq("user_id", student.id);
   expect(data).toEqual([{ reason: "wrong_key", note: "The key looks wrong." }]);
 
-  // Student two cannot start the paused mock; random mock skips it.
+  // Student two: "Take mock" serves mock 1, skips the paused mock 2, then builds their own Mock 3 on the
+  // server, without the hidden question 24.
   const other = await browser.newContext();
   await signInStudent(other);
   const page2 = await other.newPage();
   await page2.goto(`/papers/${PAPER}`);
-  await expect(mockRow(page2, "X5 Mock 2")).toContainText("Paused");
-  await expect(mockRow(page2, "X5 Mock 2").getByRole("button", { name: "Start" })).toHaveCount(0);
-  const id2 = await startMock(page2, "X5 Mock 1");
+  await expect(page2.getByText("Next: X5 Mock 1")).toBeVisible();
+  const id2 = await startMock(page2);
   await submitMock(page2, id2);
   await page2.goto(`/papers/${PAPER}`);
-  await page2.getByRole("button", { name: "Random mock: 23 min" }).click();
-  await page2.waitForURL(/random=paused/);
-  await expect(page2.getByRole("main").getByRole("status")).toContainText("paused");
+  await expect(page2.getByText("Next: a new mock")).toBeVisible();
+  const id3 = await startMock(page2);
+  const { data: own } = await db
+    .from("attempts")
+    .select("mock_id, mocks(title, owner)")
+    .eq("id", id3)
+    .single();
+  expect(own?.mocks).toMatchObject({ title: "X5 Mock 3", owner: expect.any(String) });
+  const { data: items } = await db
+    .from("attempt_items")
+    .select("question_id")
+    .eq("attempt_id", id3);
+  expect(items).toHaveLength(23);
+  expect(items?.some((i) => i.question_id.endsWith("000000000024"))).toBe(false);
   await other.close();
 });

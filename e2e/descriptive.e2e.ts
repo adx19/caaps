@@ -1,6 +1,6 @@
 import { PAPER, PRACTICE_PAPER } from "./global-setup.ts";
 import { expect, test } from "./fixtures.ts";
-import { mockRow, option, submitMock } from "./helpers.ts";
+import { option, startMock, submitMock } from "./helpers.ts";
 
 test("answer writing practice: write, show the model answer, tick the points earned", async ({
   page,
@@ -91,10 +91,7 @@ test("full-paper mock: Part I and Part II on one timer, Part II self-marked, tot
   db,
   student: _signedIn,
 }) => {
-  await page.goto(`/papers/${PAPER}`);
-  await mockRow(page).getByRole("button", { name: "Full paper: 180 min, X5 Mock 1" }).click();
-  await page.waitForURL(/\/attempts\//);
-  const id = page.url().split("/attempts/")[1]!;
+  const id = await startMock(page, "full");
   const { data } = await db
     .from("attempts")
     .select("deadline_at, started_at, part2")

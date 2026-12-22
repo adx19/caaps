@@ -4,13 +4,7 @@ import { notFound } from "next/navigation";
 import * as z from "zod";
 import { DChapterRow, MockRow, PaperRow } from "../../../lib/schema/app.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
-import {
-  startDPractice,
-  startFullMock,
-  startMock,
-  startPractice,
-  startRandomMock,
-} from "./actions.ts";
+import { startDPractice, startPractice, takeMock } from "./actions.ts";
 import { Motif } from "../../motif.tsx";
 import { SignInPrompt } from "../../sign-in-prompt.tsx";
 
@@ -30,18 +24,22 @@ export async function generateMetadata({
   return { title: p.success ? `${p.data.code}: ${p.data.name}` : "Paper not found" };
 }
 
-/** Mock timers the student picks from: exam pace or relaxed. */
-const TIMERS = [23, 180] as const;
+/** Timers the student picks from for "Take mock": exam pace, relaxed or the full paper. */
+const TIMERS = [
+  { value: "23", label: "23 min (exam pace)" },
+  { value: "180", label: "180 min (relaxed)" },
+  { value: "full", label: "Full paper: 180 min" },
+] as const;
 
 export default async function Paper({
   params,
   searchParams,
 }: {
   params: Promise<{ paper: string }>;
-  searchParams: Promise<{ random?: string; practice?: string; write?: string }>;
+  searchParams: Promise<{ mock?: string; practice?: string; write?: string }>;
 }) {
   const { paper } = await params;
-  const { random, practice, write } = await searchParams;
+  const { mock, practice, write } = await searchParams;
   const supabase = await supabaseServer();
   const { data: claims } = await supabase.auth.getClaims();
   const { data: p } = await supabase
@@ -63,8 +61,11 @@ export default async function Paper({
     );
 
   const [{ data: m }, { data: a }, { data: h }, { data: d }, { data: ch }] = await Promise.all([
-    supabase.from("mocks").select("id, number, title").eq("paper", paper).order("number"),
-    supabase.from("attempts").select("id, mock_id, submitted_at").eq("paper", paper),
+    supabase.from("mocks").select("id, number, title, owner").eq("paper", paper).order("number"),
+    supabase
+      .from("attempts")
+      .select("id, mock_id, mode, submitted_at, deadline_at")
+      .eq("paper", paper),
     supabase.from("paused_mocks").select("mock_id"),
     supabase.from("mock_ditems").select("mock_id"),
     supabase
@@ -80,24 +81,37 @@ export default async function Paper({
       .map((x) => x.mock_id),
   );
   const chapters = z.array(DChapterRow).parse(ch ?? []);
-  const mocks = z.array(MockRow).parse(m ?? []);
+  const mocks = z.array(MockRow.extend({ owner: z.guid().nullable() })).parse(m ?? []);
   const attempts = z
     .array(
-      z.object({ id: z.guid(), mock_id: z.guid().nullable(), submitted_at: z.string().nullable() }),
+      z.object({
+        id: z.guid(),
+        mock_id: z.guid().nullable(),
+        mode: z.string(),
+        submitted_at: z.string().nullable(),
+        deadline_at: z.string().nullable(),
+      }),
     )
     .parse(a ?? []);
-  const status = (id: string) =>
-    attempts.some((x) => x.mock_id === id && !x.submitted_at)
-      ? "In progress"
-      : attempts.some((x) => x.mock_id === id)
-        ? "Taken"
-        : null;
+  const titleOf = (id: string | null) => mocks.find((x) => x.id === id)?.title ?? "your mock";
+  const now = Date.now();
+  const open = attempts.find(
+    (x) =>
+      x.mode === "mock" &&
+      !x.submitted_at &&
+      x.deadline_at !== null &&
+      Date.parse(x.deadline_at) > now,
+  );
+  const named = mocks.filter((x) => x.owner === null);
   const paused = new Set(
     z
       .array(z.object({ mock_id: z.guid() }))
       .parse(h ?? [])
       .map((x) => x.mock_id),
   );
+  // What "Take mock" serves next: the first untaken, unpaused named mock, else a new one built for the student.
+  const next = named.find((x) => !paused.has(x.id) && !attempts.some((y) => y.mock_id === x.id));
+  const fullReady = full.size > 0 || chapters.length > 0;
 
   return (
     <>
@@ -109,70 +123,48 @@ export default async function Paper({
         Each mock: 23 questions, 30 marks, no negative marking. Take it in 23 minutes (exam pace) or
         180 minutes (relaxed); the CAAPS score is worked out the same way.
       </p>
-      {mocks.length ? (
-        <>
-          <form action={startRandomMock.bind(null, paper)} className="q-actions">
-            {TIMERS.map((t) => (
-              <button key={t} type="submit" name="minutes" value={t} className="button">
-                Random mock: {t} min
-              </button>
+      {open ? (
+        <div className="q-actions">
+          <p role="status">In progress: {titleOf(open.mock_id)}</p>
+          <Link href={`/attempts/${open.id}`} className="button">
+            Resume
+          </Link>
+        </div>
+      ) : named.length ? (
+        <form action={takeMock.bind(null, paper)} className="take-mock">
+          <fieldset>
+            <legend>Timer</legend>
+            {TIMERS.filter((t) => t.value !== "full" || fullReady).map((t) => (
+              <label key={t.value} className="option option-inline">
+                <input
+                  type="radio"
+                  name="timer"
+                  value={t.value}
+                  defaultChecked={t.value === "23"}
+                />{" "}
+                {t.label}
+              </label>
             ))}
-          </form>
-          {random === "none" && <p role="status">You have taken every mock for this paper.</p>}
-          {random === "paused" && (
-            <p role="status">
-              The mocks you have not taken are paused while reported questions are checked.
-            </p>
-          )}
-          <ul className="mock-list">
-            {mocks.map((mock) => (
-              <li key={mock.id}>
-                <span>{mock.title}</span>
-                {status(mock.id) && <span className="mock-status">{status(mock.id)}</span>}
-                {paused.has(mock.id) && status(mock.id) !== "In progress" ? (
-                  <span className="mock-status">Paused: a reported question is being checked.</span>
-                ) : (
-                  <div className="q-actions">
-                    <form action={startMock.bind(null, mock.id)} className="q-actions">
-                      {status(mock.id) === "In progress" ? (
-                        <button type="submit" className="button button-quiet">
-                          Resume
-                        </button>
-                      ) : (
-                        TIMERS.map((t) => (
-                          <button
-                            key={t}
-                            type="submit"
-                            name="minutes"
-                            value={t}
-                            className="button button-quiet"
-                            aria-label={`Start: ${t} min, ${mock.title}`}
-                          >
-                            Start: {t} min
-                          </button>
-                        ))
-                      )}
-                    </form>
-                    {full.has(mock.id) && status(mock.id) !== "In progress" && (
-                      <form action={startFullMock.bind(null, mock.id)}>
-                        <button
-                          type="submit"
-                          className="button button-quiet"
-                          aria-label={`Full paper: 180 min, ${mock.title}`}
-                        >
-                          Full paper: 180 min
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
+          </fieldset>
+          <p>Next: {next ? next.title : "a new mock, from questions you have not taken first"}</p>
+          <button type="submit" className="button">
+            Take mock
+          </button>
+        </form>
       ) : (
         <p>Mocks for this paper are being prepared.</p>
       )}
+      {mock === "none" && (
+        <p role="status">
+          There are not enough questions for a new mock yet. Try again in a few days.
+        </p>
+      )}
+      {mock === "nofull" && (
+        <p role="status">
+          There are not enough descriptive questions for a new full paper yet. Try the 23 or 180
+          minute mock.
+        </p>
+      )}{" "}
       <h2>Practice</h2>
       <p>
         Questions one at a time, with the key and explanation after each answer. No time limit. Not

@@ -2,37 +2,76 @@
 
 import { redirect } from "next/navigation";
 import * as z from "zod";
-import { pickRandomMock } from "../../../lib/mock.ts";
+import { buildOwnMock, DPoolRow, PoolRow } from "../../../lib/own-mock.ts";
 import { PracticeCount } from "../../../lib/practice.ts";
+import { Blueprint } from "../../../lib/schema/index.ts";
 import { supabaseServer } from "../../../lib/supabase/server.ts";
 
 const Id = z.guid();
 
-/** 23 minutes (exam pace, 1 a question) or 180 minutes (relaxed); the CAAPS score is the same. */
-const Minutes = z.coerce.number().pipe(z.union([z.literal(23), z.literal(180)]));
+/** The timer the student picks: 23 minutes (exam pace, 1 a question), 180 (relaxed) or the full paper (180). */
+const Timer = z.enum(["23", "180", "full"]);
 
-export async function startMock(mockId: string, form: FormData) {
+/**
+ * "Take mock": resumes an open mock of the paper, else starts the next untaken named mock (take_mock); once
+ * every named mock is taken, builds a fresh one on the server from the pool (no AI), preferring questions this
+ * student has not seen, and has start_own_mock check and save it.
+ */
+export async function takeMock(paper: string, form: FormData) {
+  const timer = Timer.parse(form.get("timer") ?? "23");
+  const full = timer === "full";
+  const minutes = timer === "23" ? 23 : 180;
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc("start_attempt", {
-    p_mock: Id.parse(mockId),
-    p_minutes: Minutes.parse(form.get("minutes") ?? 23),
+  const { data: started, error } = await supabase.rpc("take_mock", {
+    p_paper: paper,
+    p_minutes: minutes,
+    p_full: full,
   });
   if (error) throw new Error("Could not start the mock. Please try again.");
-  redirect(`/attempts/${Id.parse(data)}`);
-}
+  if (started) redirect(`/attempts/${Id.parse(started)}`);
 
-/** The full paper: Part I MCQs and Part II on one 180-minute timer. */
-export async function startFullMock(mockId: string) {
-  const supabase = await supabaseServer();
-  const { data, error } = await supabase.rpc("start_attempt", {
-    p_mock: Id.parse(mockId),
-    p_minutes: 180,
-    p_full: true,
+  const [{ data: bp }, { data: pool }, { data: dpool }] = await Promise.all([
+    supabase
+      .from("blueprints")
+      .select("spec")
+      .eq("paper", paper)
+      .order("version", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("mock_pool")
+      .select("id, case_id, topic_code, marks, difficulty, section, seen")
+      .eq("paper", paper),
+    full
+      ? supabase
+          .from("dmock_pool")
+          .select("id, topic_code, marks, section, seen")
+          .eq("paper", paper)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const blueprint = Blueprint.safeParse(bp?.spec);
+  const built = blueprint.success
+    ? buildOwnMock({
+        paper,
+        blueprint: blueprint.data,
+        pool: z.array(PoolRow).parse(pool ?? []),
+        dpool: z.array(DPoolRow).parse(dpool ?? []),
+        full,
+        rng: Math.random,
+      })
+    : null;
+  if (!built?.ok) redirect(`/papers/${paper}?mock=${full ? "nofull" : "none"}`);
+  const { data, error: saveError } = await supabase.rpc("start_own_mock", {
+    p_paper: paper,
+    p_minutes: minutes,
+    p_full: full,
+    p_questions: built.questions,
+    p_dquestions: built.dquestions,
   });
-  if (error) throw new Error("Could not start the mock. Please try again.");
+  if (saveError) throw new Error("Could not start the mock. Please try again.");
   redirect(`/attempts/${Id.parse(data)}`);
 }
-
 /** Answer writing practice: up to 5 descriptive questions of one chapter. */
 export async function startDPractice(paper: string, chapter: string) {
   const supabase = await supabaseServer();
@@ -62,35 +101,4 @@ export async function startPractice(paper: string, form: FormData) {
     redirect(`/papers/${paper}?practice=nocases`);
   if (error) throw new Error("Could not start practice. Please try again.");
   redirect(`/practice/${Id.parse(data)}`);
-}
-
-export async function startRandomMock(paper: string, form: FormData) {
-  const supabase = await supabaseServer();
-  const [{ data: mocks }, { data: done }, { data: held }] = await Promise.all([
-    supabase.from("mocks").select("id").eq("paper", paper),
-    supabase.from("attempts").select("mock_id").eq("paper", paper).not("submitted_at", "is", null),
-    supabase.from("paused_mocks").select("mock_id"),
-  ]);
-  const ids = z
-    .array(z.object({ id: Id }))
-    .parse(mocks ?? [])
-    .map((m) => m.id);
-  const taken = new Set(
-    z
-      .array(z.object({ mock_id: Id.nullable() }))
-      .parse(done ?? [])
-      .map((a) => a.mock_id ?? ""),
-  );
-  const paused = new Set(
-    z
-      .array(z.object({ mock_id: Id }))
-      .parse(held ?? [])
-      .map((p) => p.mock_id),
-  );
-  const pick = pickRandomMock(ids, taken, paused, Math.random);
-  if (!pick) {
-    const someLeft = ids.some((m) => !taken.has(m));
-    redirect(`/papers/${paper}?random=${someLeft ? "paused" : "none"}`);
-  }
-  await startMock(pick, form);
 }

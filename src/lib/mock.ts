@@ -21,14 +21,3 @@ export function arrange<I extends { position: number; question_id: string }>(
       return { ...it, caseId, showCase };
     });
 }
-
-/** "Random mock": a named mock this student has not taken and that is not paused, or null. */
-export function pickRandomMock(
-  ids: readonly string[],
-  taken: ReadonlySet<string>,
-  paused: ReadonlySet<string>,
-  r: () => number,
-) {
-  const open = ids.filter((id) => !taken.has(id) && !paused.has(id));
-  return open.length ? open[Math.floor(r() * open.length)]! : null;
-}

@@ -1,6 +1,6 @@
 import { CASE_POSITIONS, PAPER } from "./global-setup.ts";
 import { expect, test } from "./fixtures.ts";
-import { cell, mockRow, navigator, option, startMock } from "./helpers.ts";
+import { cell, navigator, option, startMock } from "./helpers.ts";
 
 test("unknown pages answer 404", async ({ request }) => {
   expect((await request.get("/papers/P9")).status()).toBe(404);
@@ -13,7 +13,7 @@ test("signed-out visitors are asked to sign in", async ({ page }) => {
 });
 
 test("a relaxed mock runs for 180 minutes", async ({ page, student: _signedIn }) => {
-  await startMock(page, "X5 Mock 1", 180);
+  await startMock(page, "180");
   await expect(page.getByRole("timer")).toHaveText(/^1(79|80):\d\d$/);
 });
 
@@ -180,7 +180,7 @@ test("two tabs share one attempt and the last answer wins", async ({ page, db, s
   const other = await page.context().newPage();
   // The second tab resumes the same attempt.
   await other.goto(`/papers/${PAPER}`);
-  await mockRow(other).getByRole("button", { name: "Resume" }).click();
+  await other.getByRole("link", { name: "Resume" }).click();
   await other.waitForURL(`/attempts/${id}`);
 
   await option(page, "A Option one").check();
@@ -265,8 +265,8 @@ test("a reload mid-mock keeps answers, marks and the deadline", async ({
   ).toBe(deadline);
 
   await page.goto(`/papers/${PAPER}`);
-  await expect(mockRow(page).getByText("In progress")).toBeVisible();
-  await mockRow(page).getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByText("In progress: X5 Mock 1")).toBeVisible();
+  await page.getByRole("link", { name: "Resume" }).click();
   await page.waitForURL(`/attempts/${id}`);
 });
 

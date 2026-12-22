@@ -1,20 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 import { PAPER } from "./global-setup.ts";
 
-/** A named mock's row on the paper page. */
-export const mockRow = (page: Page, title = "X5 Mock 1") =>
-  page.getByRole("listitem").filter({ hasText: title });
+const TIMER = {
+  "23": "23 min (exam pace)",
+  "180": "180 min (relaxed)",
+  full: "Full paper: 180 min",
+};
 
-/** Starts a named mock from the paper page (23 or 180 minutes) and returns the attempt id. */
-export const startMock = async (page: Page, title = "X5 Mock 1", minutes: 23 | 180 = 23) => {
+/** "Take mock" on the paper page with a timer; returns the attempt id of the mock it served. */
+export const startMock = async (page: Page, timer: keyof typeof TIMER = "23") => {
   await page.goto(`/papers/${PAPER}`);
-  await mockRow(page, title)
-    .getByRole("button", { name: `Start: ${minutes} min` })
-    .click();
+  await page.getByRole("radio", { name: TIMER[timer] }).check();
+  await page.getByRole("button", { name: "Take mock" }).click();
   await page.waitForURL(/\/attempts\//);
   return page.url().split("/attempts/")[1]!;
 };
-
 export const option = (page: Page, text: string) => page.getByRole("radio", { name: text });
 
 /** The question navigator, opened first on a phone (where it is a bottom sheet). */
