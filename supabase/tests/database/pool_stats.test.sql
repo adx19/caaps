@@ -25,7 +25,18 @@ insert into public.attempt_items (attempt_id, position, question_id) values
   ('e0000000-0000-0000-0000-000000000002', 2, 'a0000000-0000-0000-0000-000000000003'),
   ('e0000000-0000-0000-0000-000000000003', 1, 'a0000000-0000-0000-0000-000000000001');
 
+-- Descriptive: 3 live (1 retired); student 2 has seen 2 of them.
+insert into public.dquestions (id, local_id, paper, topic_code, concept, marks, difficulty, stem, parts, applicable_from, status)
+select ('d0000000-0000-0000-0000-00000000000' || i)::uuid, 'X7-D-Q' || i, 'X7', 'X7.C01', 'c', 5, 'easy', 'write',
+  '[]'::jsonb, 'JAN-2027', case when i = 4 then 'retired' else 'unreviewed' end
+from generate_series(1, 4) i;
+insert into public.attempt_ditems (attempt_id, position, dquestion_id) values
+  ('e0000000-0000-0000-0000-000000000003', 1, 'd0000000-0000-0000-0000-000000000001'),
+  ('e0000000-0000-0000-0000-000000000003', 2, 'd0000000-0000-0000-0000-000000000002');
+
 set local role service_role;
+select is((select dlive from public.pool_stats() where paper = 'X7'), 3, 'live descriptive questions');
+select is((select dmax_seen from public.pool_stats() where paper = 'X7'), 2, 'the most descriptive questions one student has seen');
 select is((select live from public.pool_stats() where paper = 'X7'), 5, 'live questions, retired left out');
 select is((select max_seen from public.pool_stats() where paper = 'X7'), 3,
   'the most any one student has seen, each question once');
