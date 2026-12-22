@@ -59,6 +59,36 @@ export function decideAll(
   return { status: worst.d.status, reason: `${worst.model}: ${worst.d.reason}`, passed };
 }
 
+/**
+ * A question only the main checker (flash-lite) rejected, decided by the stronger checkers (3.6-flash, 3.8-flash)
+ * that gave a verdict: every one agrees with high confidence and no flags = passed, every one gives another
+ * answer = dropped, anything else (they split, or agree with a flag or less than high confidence) = held for the
+ * reviewer with each checker's working. null = none has given a verdict yet.
+ */
+export function decideStronger(
+  keyIndex: number,
+  checks: readonly { model: string; v: VerifierResult }[],
+): { status: "passed" | "held" | "dropped"; reason: string | null; passed: string[] } | null {
+  if (!checks.length) return null;
+  const key = LETTERS[keyIndex]!;
+  const passed = checks
+    .filter((c) => decide(keyIndex, c.v, []).status === "passed")
+    .map((c) => c.model);
+  if (passed.length === checks.length) return { status: "passed", reason: null, passed };
+  const said = checks
+    .map(
+      (c) =>
+        `${c.model} answered ${c.v.answer ?? "none"} (${c.v.confidence})${c.v.flags.length ? `, flags ${c.v.flags.join(", ")} ${c.v.flag_note}` : ""}: ${c.v.working}`,
+    )
+    .join(" | ");
+  if (checks.every((c) => c.v.answer !== key))
+    return {
+      status: "dropped",
+      reason: `stronger checkers reject it (key ${key}): ${said}`,
+      passed,
+    };
+  return { status: "held", reason: `checkers disagree on the law (key ${key}): ${said}`, passed };
+}
 export function decide(
   keyIndex: number,
   v: VerifierResult,

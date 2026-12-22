@@ -10,7 +10,13 @@ import { config, paperConfig } from "../config.ts";
 import * as z from "zod";
 import { callJson, QuotaStop, type Transport } from "../gemini.ts";
 import { LETTERS } from "../lib/keys.ts";
-import { decideAll, questionText, repairCalcAnswer, ruleChecks } from "../lib/rules.ts";
+import {
+  decideAll,
+  decideStronger,
+  questionText,
+  repairCalcAnswer,
+  ruleChecks,
+} from "../lib/rules.ts";
 import { keyImbalance } from "../lib/keys.ts";
 import { GenOut } from "../model-schemas.ts";
 import { logConceptIssue } from "../lib/concept-issues.ts";
@@ -384,7 +390,16 @@ export async function check(ctx: Ctx, batchId: string, reserved: readonly string
             reason: `code checks failed: ${rules.failed.join("; ")}`,
             passed: [] as string[],
           };
-      if (d.status === "retry" && writer === "claude") {
+      // Rejected only by the main checker (flash-lite), code checks passed: held until 3.6-flash or 3.8-flash decide.
+      const onlyMain =
+        d.status === "retry" &&
+        writer === "claude" &&
+        !rules.failed.length &&
+        all?.checks.length === 1;
+      if (onlyMain) {
+        d.status = "held";
+        d.reason = `rejected only by ${d.reason}; waits for ${checkersFor(batch.model).extra.join(" or ")}`;
+      } else if (d.status === "retry" && writer === "claude") {
         // Gemini never rewrites a question Claude wrote: it is dropped, its concept is free for a new batch.
         d.reason = `${d.reason} | written by Claude: write a new question in a later batch`;
       } else if (
@@ -419,6 +434,7 @@ export async function check(ctx: Ctx, batchId: string, reserved: readonly string
         status,
         regenerated: it.regenerated,
         reason: d.reason,
+        ...(onlyMain ? { awaiting_stronger: true } : {}),
         verifier,
         ...(all ? { more_verifiers: all.checks.slice(1) } : {}),
         result: {
@@ -449,9 +465,58 @@ export async function check(ctx: Ctx, batchId: string, reserved: readonly string
     }
     round = next;
   }
+  await strongerPass(ctx, paper, batchId, items, state, batch.model, reserved);
   await explanationPass(ctx, paper, batchId, items, state, writer, reserved);
   writeReport(ctx, batch, state);
   console.log(`Report: ${ctx.paths.report(batchId)}`);
+}
+
+/**
+ * Questions held because only flash-lite rejected them (awaiting_stronger), checked blind by the extra checkers
+ * (3.6-flash, 3.8-flash; never the writer or a reserved model) while their quota lasts, and settled by
+ * decideStronger. With no verdict yet they stay held for a later run.
+ */
+async function strongerPass(
+  ctx: Ctx,
+  paper: PaperCode,
+  batchId: string,
+  items: readonly Item[],
+  state: CheckFile,
+  writer: string,
+  reserved: readonly string[],
+) {
+  const open = items
+    .filter(({ q }) => state.items[q.local_id]?.awaiting_stronger)
+    .map((it) => ({ ...it, q: finalQuestion(it.q, state) }));
+  if (!open.length) return;
+  const models = checkersFor(writer).extra.filter((m) => !reserved.includes(m));
+  const checks = open.map(() => [] as { model: string; v: VerifierResult }[]);
+  for (const model of models) {
+    const vs = await verifyMany(ctx.transport(), paper, open, model, true);
+    vs.forEach((v, i) => {
+      if (v) checks[i]!.push({ model, v });
+    });
+  }
+  for (const [i, it] of open.entries()) {
+    const id = it.q.local_id;
+    const s = state.items[id]!;
+    const d = decideStronger(it.q.correct_index, checks[i]!);
+    if (!d) {
+      console.log(`  ${id}: still waits for a stronger checker`);
+      continue;
+    }
+    delete s.awaiting_stronger;
+    s.more_verifiers = [...(s.more_verifiers ?? []), ...checks[i]!];
+    s.result.checkers_passed = d.passed;
+    s.result.checkers_skipped = models.filter((m) => !checks[i]!.some((c) => c.model === m));
+    const explanationHeld = d.status === "passed" && s.explanation?.ok === false;
+    if (!explanationHeld) {
+      s.status = d.status;
+      s.reason = d.reason;
+    }
+    console.log(`  ${id} ${s.status} after the stronger check${d.reason ? `: ${d.reason}` : ""}`);
+  }
+  writeJson(ctx.paths.check(batchId), state);
 }
 
 /**
@@ -551,7 +616,7 @@ export function writeReport(ctx: Ctx, batch: Batch, state: CheckFile) {
     "",
     `Key letters of kept questions: ${LETTERS.map((l, i) => `${l} ${keys.filter((k) => k === i).length}`).join(", ")}${keyImbalance(keys) ? " (unbalanced)" : ""}.`,
     "",
-    "## Held (every checker agrees, at least one with medium confidence, or the explanation is flagged; not loaded until approved)",
+    "## Held (every checker agrees, at least one with medium confidence; or the explanation is flagged; or only flash-lite rejected it and it waits for a stronger checker; or the stronger checkers disagree. Not loaded until approved)",
     "",
   ];
   for (const e of entries.filter((x) => x.s?.status === "held")) {
@@ -611,7 +676,10 @@ export function approve(ctx: Ctx, batchId: string, ids: string[]) {
   if (!state) throw new Error(`no check results for ${batchId}; run check first`);
   const bad = ids.filter((id) => state.items[id]?.status !== "held");
   if (bad.length) throw new Error(`not held in ${batchId}: ${bad.join(", ")}`);
-  for (const id of ids) state.items[id]!.status = "passed";
+  for (const id of ids) {
+    state.items[id]!.status = "passed";
+    delete state.items[id]!.awaiting_stronger;
+  }
   writeJson(ctx.paths.check(batchId), state);
   writeReport(ctx, readJson(ctx.paths.batch(batchId), Batch), state);
   console.log(`Approved ${ids.length}: ${ids.join(", ")}`);

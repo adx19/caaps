@@ -127,6 +127,8 @@ export const CheckFile = z.object({
       /** Verdicts of the second and third blind checkers, after V1 (`verifier`). */
       more_verifiers: z.array(z.object({ model: z.string(), v: VerifierResult })).optional(),
       reason: z.string().nullable(),
+      /** Held because only the main checker (flash-lite) rejected it; 3.6-flash or 3.8-flash decide on a run with quota. */
+      awaiting_stronger: z.boolean().optional(),
       /** V2 explanation check: ok, the flag note, and whether the explanation was rewritten. */
       explanation: z
         .object({ ok: z.boolean(), note: z.string().nullable(), rewritten: z.boolean() })
