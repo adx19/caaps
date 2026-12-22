@@ -112,6 +112,10 @@ Bump `.node-version` to the current Node LTS and `packageManager` to the current
 
 The site can go live with whatever has passed. Each day after the Gemini quota resets: generate and check more batches, read the reports, `pnpm mocks --paper <P>` for new named mocks, then `pnpm load --paper <P>`. Batches alternate G1 and V1 between the two Flash models (`pipeline/models.ts`) so both daily quotas are used.
 
+### Daily run
+
+One script outside this repository, `content\.work\caaps-daily.ps1`, runs from the Windows task "CAAPS daily" at 13:35 IST (Gemini's quota resets at 13:30): it checks unchecked batches and loads what passed, runs `pnpm grow` (one new Gemini MCQ batch for each paper whose most active student has fewer than `grow.belowUnseen` unseen questions, in `pipeline/config.ts`), checks and loads those, re-checks older questions with the quota left, then runs `pnpm backup`. A second run on the same day redoes nothing. Each run ends with a SUMMARY block in `content\run-log.txt`. Check the task's last run with `Get-ScheduledTaskInfo -TaskName "CAAPS daily" | Select-Object LastRunTime, LastTaskResult, NextRunTime` (LastTaskResult 0 = every step passed).
+
 ### After each ICAI attempt (Jan, May, Sep)
 
 When the attempt's question papers, the next attempt's MTP and RTP, statutory updates and any new study material edition are out:
