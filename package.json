@@ -26,7 +26,8 @@
     "recheck": "vpx pipeline/cli.ts recheck",
     "reports": "vpx pipeline/cli.ts reports",
     "review": "vpx pipeline/cli.ts review",
-    "backup": "vpx pipeline/cli.ts backup"
+    "backup": "vpx pipeline/cli.ts backup",
+    "grow": "vpx pipeline/cli.ts grow"
   },
   "dependencies": {
     "@google/genai": "3.9.0",

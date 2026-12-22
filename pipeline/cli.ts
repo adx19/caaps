@@ -6,6 +6,7 @@ import { dapprove, dcheck } from "./commands/dcheck.ts";
 import { recheck } from "./commands/recheck.ts";
 import { makeContext, quota } from "./commands/context.ts";
 import { gen, slots } from "./commands/gen.ts";
+import { grow } from "./commands/grow.ts";
 import { load } from "./commands/load.ts";
 import { mocks } from "./commands/mocks.ts";
 import { reports, review } from "./commands/review.ts";
@@ -30,6 +31,7 @@ load      --paper P1..P6
   quota     (today's Gemini requests per model and what is left)
   reports   (open student reports and the mocks they pause)
   review    --id P2-B001-Q003 --approve|--retire
+  grow      (one Gemini MCQ batch per paper whose most active student has few unseen questions left)
   backup    [--dir <clone of the private backup repo, default ../caaps-private>] (needs Docker running)`;
 
 const { positionals, values } = parseArgs({
@@ -131,6 +133,9 @@ try {
       if (values.approve === values.retire)
         throw new Error(`give one of --approve or --retire\n${USAGE}`);
       await review(ctx, need(values.id, "id"), values.approve ? "approved" : "retired");
+      break;
+    case "grow":
+      await grow(ctx);
       break;
     case "backup":
       backup(ctx, values.dir);

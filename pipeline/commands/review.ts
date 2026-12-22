@@ -3,7 +3,8 @@ import * as z from "zod";
 import { formatReports, OpenReports } from "../lib/reports.ts";
 import type { Ctx } from "./context.ts";
 
-function owner(ctx: Ctx) {
+/** A client with the secret key for the project in .env (owner commands only, never the app). */
+export function owner(ctx: Ctx) {
   const { supabaseUrl, supabaseSecretKey } = ctx.env;
   if (!supabaseUrl || !supabaseSecretKey)
     throw new Error(

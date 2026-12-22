@@ -38,6 +38,11 @@ export const config = {
   } as Record<string, number | null>,
   /** Character-trigram similarity at or above this marks a near-duplicate. */
   dupThreshold: 0.6,
+  /**
+   * Daily pool growth (`pnpm grow`): a paper gets one new Gemini batch a day while the most active student has
+   * fewer than `belowUnseen` live questions left unseen (46 = two mocks).
+   */
+  grow: { belowUnseen: 46, standalone: 10, cases: 1 },
   /** G1: a call writes up to this many standalone questions, or up to casesPerCall case sets. */
   standalonePerCall: 10,
   casesPerCall: 2,
