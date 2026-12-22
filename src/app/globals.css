@@ -8,6 +8,7 @@
   --color-pencil: #b5534a;
   --color-coral: #c96f5b;
   --color-night: #141c2b;
+  --color-surface: #ffffff;
 
   --font-heading: var(--font-young-serif), Georgia, serif;
   --font-body: var(--font-literata), Georgia, serif;
@@ -30,6 +31,24 @@
   --color-key-fill: #e3efe8;
   --color-wrong: #984a38;
   --color-wrong-fill: #f8e6e1;
+}
+
+/* Night ledger: set on <html> by the theme script in layout.tsx (the system setting unless the student chose).
+   Light text on #141C2B; green, brass and coral lightened until they pass AA (src/lib/theme.test.ts). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #141c2b;
+  --color-surface: #1c2638;
+  --color-rule: #3a4963;
+  --color-ink: #e4e9e5;
+  --color-green: #72c29c;
+  --color-brass: #d9a94c;
+  --color-pencil: #d98478;
+  --color-coral: #e0907c;
+  --color-key-fill: #1e3a2e;
+  --color-wrong: #ef9a86;
+  --color-wrong-fill: #3d2622;
+  --motif-opacity: 0.05;
 }
 
 *,
@@ -204,7 +223,7 @@ main {
 .mock-list {
   list-style: none;
   padding: 0 var(--space-3);
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);
 }
@@ -351,7 +370,7 @@ main {
       transparent 0 calc(2rem - 1px),
       color-mix(in oklab, var(--color-rule), transparent 40%) calc(2rem - 1px) 2rem
     ),
-    #fff;
+    var(--color-surface);
   border: 1px solid var(--color-rule);
   border-left: 3px double var(--color-rule);
   border-radius: var(--radius);
@@ -393,14 +412,14 @@ main {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-option-border);
   border-radius: var(--radius);
 }
 
 .sample-options .sample-key {
   border-color: var(--color-green);
-  background: color-mix(in oklab, var(--color-green), #fff 92%);
+  background: color-mix(in oklab, var(--color-green), var(--color-surface) 92%);
 }
 
 .sample-key .tick {
@@ -445,7 +464,7 @@ main {
   gap: var(--space-1);
   height: 100%;
   padding: var(--space-3) var(--space-4);
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);
   color: var(--color-ink);
@@ -568,7 +587,7 @@ a.paper-card .paper-name {
 .trend-card {
   margin: 0;
   padding: var(--space-3);
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);
 }
@@ -609,7 +628,7 @@ a.paper-card .paper-name {
 }
 
 .activity li {
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: 2px;
 }
@@ -657,7 +676,7 @@ a.paper-card .paper-name {
 .case {
   padding: var(--space-3);
   border-left: 3px solid var(--color-rule);
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .q-meta {
@@ -704,7 +723,7 @@ legend,
 }
 
 .option:hover {
-  background: #fff;
+  background: var(--color-surface);
 }
 
 /* A single choice beside other controls (Case scenarios only): as wide as its words. */
@@ -754,7 +773,7 @@ fieldset:disabled .option:not(.mark-key, .mark-wrong):hover {
   height: 2.5rem;
   font: inherit;
   font-family: var(--font-figures);
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius);
   cursor: pointer;
@@ -802,7 +821,7 @@ fieldset:disabled .option:not(.mark-key, .mark-wrong):hover {
 .swatch {
   width: 1rem;
   height: 1rem;
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: 2px;
 }
@@ -825,7 +844,7 @@ fieldset:disabled .option:not(.mark-key, .mark-wrong):hover {
 .ledger {
   width: 100%;
   border-collapse: collapse;
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
 }
 
@@ -935,7 +954,7 @@ fieldset:disabled .option:not(.mark-key, .mark-wrong):hover {
 .marks .tag {
   margin-left: 0;
   font-size: 0.875rem;
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .mark-icon {
@@ -1014,6 +1033,13 @@ textarea {
   padding: var(--space-2);
   border: 1px solid var(--color-ink);
   border-radius: var(--radius);
+}
+
+/* Fields take the card colour in both themes (the browser's own dark field grey is off-palette). */
+textarea,
+select {
+  background: var(--color-surface);
+  color: var(--color-ink);
 }
 
 summary {
@@ -1157,7 +1183,7 @@ a.button {
   max-width: var(--measure);
   margin: var(--space-4) 0;
   padding: var(--space-4);
-  background: #fff;
+  background: var(--color-surface);
   border: 1px solid var(--color-rule);
   font-family: var(--font-doc);
   font-size: calc(1.0625rem * var(--doc-zoom));

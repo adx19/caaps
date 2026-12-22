@@ -6,6 +6,7 @@ import { siteUrl } from "../lib/site.ts";
 import { supabaseServer } from "../lib/supabase/server.ts";
 import { signInWithGoogle, signOut } from "./auth/actions.ts";
 import { BackgroundToggle } from "./background-toggle.tsx";
+import { THEME_SCRIPT, ThemeToggle } from "./theme-toggle.tsx";
 import "./globals.css";
 
 const youngSerif = Young_Serif({
@@ -29,7 +30,12 @@ export const metadata: Metadata = {
   openGraph: { siteName: "CAAPS", title: "CAAPS", description, type: "website", locale: "en_IN" },
 };
 
-export const viewport: Viewport = { themeColor: "#f6f8f5" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f8f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#141c2b" },
+  ],
+};
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const supabase = await supabaseServer();
@@ -40,7 +46,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html
       lang="en-IN"
       className={`${youngSerif.variable} ${literata.variable} ${courierPrime.variable}`}
+      // data-theme is set by THEME_SCRIPT before React loads.
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <a href="#main" className="skip-link">
           Skip to content
@@ -80,6 +91,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <p>
             <Link href="/privacy">Privacy policy</Link>
           </p>
+          <ThemeToggle />
           <BackgroundToggle />
         </footer>
       </body>
