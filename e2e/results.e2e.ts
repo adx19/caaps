@@ -88,8 +88,8 @@ test("a report is sent once and pauses the mock for new attempts", async ({
     .eq("user_id", student.id);
   expect(data).toEqual([{ reason: "wrong_key", note: "The key looks wrong." }]);
 
-  // Student two: "Take mock" serves mock 1, skips the paused mock 2, then builds their own Mock 3 on the
-  // server, without the hidden question 24.
+  // Student two: "Take mock" serves mock 1, skips the paused mock 2, then builds their own mock on the
+  // server, without the hidden question 24: their second mock, so their Mock 2.
   const other = await browser.newContext();
   await signInStudent(other);
   const page2 = await other.newPage();
@@ -105,7 +105,7 @@ test("a report is sent once and pauses the mock for new attempts", async ({
     .select("mock_id, mocks(title, owner)")
     .eq("id", id3)
     .single();
-  expect(own?.mocks).toMatchObject({ title: "X5 Mock 3", owner: expect.any(String) });
+  expect(own?.mocks).toMatchObject({ title: "X5 Mock 2", owner: expect.any(String) });
   const { data: items } = await db
     .from("attempt_items")
     .select("question_id")

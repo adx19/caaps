@@ -60,20 +60,22 @@ export default async function Paper({
       </>
     );
 
-  const [{ data: m }, { data: a }, { data: h }, { data: d }, { data: ch }] = await Promise.all([
-    supabase.from("mocks").select("id, number, title, owner").eq("paper", paper).order("number"),
-    supabase
-      .from("attempts")
-      .select("id, mock_id, mode, submitted_at, deadline_at")
-      .eq("paper", paper),
-    supabase.from("paused_mocks").select("mock_id"),
-    supabase.from("mock_ditems").select("mock_id"),
-    supabase
-      .from("dquestion_chapters")
-      .select("chapter, title, questions")
-      .eq("paper", paper)
-      .order("chapter"),
-  ]);
+  const [{ data: m }, { data: a }, { data: h }, { data: d }, { data: ch }, { data: l }] =
+    await Promise.all([
+      supabase.from("mocks").select("id, number, title, owner").eq("paper", paper).order("number"),
+      supabase
+        .from("attempts")
+        .select("id, mock_id, mode, submitted_at, deadline_at")
+        .eq("paper", paper),
+      supabase.from("paused_mocks").select("mock_id"),
+      supabase.from("mock_ditems").select("mock_id"),
+      supabase
+        .from("dquestion_chapters")
+        .select("chapter, title, questions")
+        .eq("paper", paper)
+        .order("chapter"),
+      supabase.from("my_mock_labels").select("mock_id, title").eq("paper", paper),
+    ]);
   const full = new Set(
     z
       .array(z.object({ mock_id: z.guid() }))
@@ -93,7 +95,9 @@ export default async function Paper({
       }),
     )
     .parse(a ?? []);
-  const titleOf = (id: string | null) => mocks.find((x) => x.id === id)?.title ?? "your mock";
+  // Each student's mocks are numbered in the order they took them (my_mock_labels), never one number twice.
+  const labels = z.array(z.object({ mock_id: z.guid(), title: z.string() })).parse(l ?? []);
+  const titleOf = (id: string | null) => labels.find((x) => x.mock_id === id)?.title ?? "your mock";
   const now = Date.now();
   const open = attempts.find(
     (x) =>
@@ -146,7 +150,12 @@ export default async function Paper({
               </label>
             ))}
           </fieldset>
-          <p>Next: {next ? next.title : "a new mock, from questions you have not taken first"}</p>
+          <p>
+            Next:{" "}
+            {next
+              ? `${paper} Mock ${labels.length + 1}`
+              : "a new mock, from questions you have not taken first"}
+          </p>
           <button type="submit" className="button">
             Take mock
           </button>
