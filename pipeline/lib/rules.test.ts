@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { Question, type VerifierResult } from "../../src/lib/schema/index.ts";
 import { q } from "../../src/lib/schema/test-fixtures.ts";
 import fc from "fast-check";
-import { decide, decideAll, repairCalcAnswer, ruleChecks } from "./rules.ts";
+import { decide, decideAll, decideStronger, repairCalcAnswer, ruleChecks } from "./rules.ts";
 
 const v = (o: Partial<VerifierResult> = {}): VerifierResult => ({
   answer: "C",
@@ -158,5 +158,51 @@ describe("ruleChecks", () => {
       pool: [{ id: "old", text: [q().stem, ...q().options].join(" | ") }],
     });
     expect(dup.failed[0]).toMatch(/^near_duplicate of old/);
+  });
+});
+
+describe("decideStronger (a question only flash-lite rejected, re-checked by 3.6-flash or 3.8-flash)", () => {
+  const a = "gemini-3.6-flash";
+  const b = "gemini-3.8-flash";
+  it("waits (null) while no stronger checker has given a verdict", () => {
+    expect(decideStronger(2, [])).toBeNull();
+  });
+  it("passes when every stronger checker agrees with high confidence and no flags", () => {
+    expect(decideStronger(2, [{ model: a, v: v() }])).toEqual({
+      status: "passed",
+      reason: null,
+      passed: [a],
+    });
+    expect(
+      decideStronger(2, [
+        { model: a, v: v() },
+        { model: b, v: v() },
+      ])!.status,
+    ).toBe("passed");
+  });
+  it("drops when every stronger checker gives another answer", () => {
+    const d = decideStronger(2, [
+      { model: a, v: v({ answer: "B", working: "s.57(iia): Rs 15,000" }) },
+      { model: b, v: v({ answer: null }) },
+    ])!;
+    expect(d.status).toBe("dropped");
+    expect(d.reason).toContain("s.57(iia): Rs 15,000");
+  });
+  it("holds for the reviewer with each checker's working when they disagree on the law", () => {
+    const d = decideStronger(2, [
+      { model: a, v: v({ working: "s.115BAC(2) denies 10(32)" }) },
+      { model: b, v: v({ answer: "D", working: "10(32) is allowed" }) },
+    ])!;
+    expect(d.status).toBe("held");
+    expect(d.reason).toContain(`${a} answered C (high): s.115BAC(2) denies 10(32)`);
+    expect(d.reason).toContain(`${b} answered D (high): 10(32) is allowed`);
+    expect(d.passed).toEqual([a]);
+  });
+  it("holds when a stronger checker agrees but flags the law or is not sure", () => {
+    expect(
+      decideStronger(2, [{ model: a, v: v({ flags: ["outdated_law"], flag_note: "old slabs?" }) }])!
+        .status,
+    ).toBe("held");
+    expect(decideStronger(2, [{ model: a, v: v({ confidence: "medium" }) }])!.status).toBe("held");
   });
 });

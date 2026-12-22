@@ -267,9 +267,108 @@ describe("check on a batch written by Claude", () => {
     expect(state.items["P2-B001-Q002"]!.status).toBe("passed");
     expect(state.items["P2-B001-Q002"]!.result.calc_ok).toBe(true);
     expect(Question.parse(state.items["P2-B001-Q002"]!.replacement).calc!.answer).toBe("total_fee");
-    expect(state.items["P2-B001-Q003"]!.status).toBe("dropped");
+    // rejected only by flash-lite: re-checked in the same run by 3.6-flash and 3.8-flash, which agree
+    expect(state.items["P2-B001-Q003"]!.status).toBe("passed");
     expect(state.items["P2-B001-Q003"]!.regenerated).toBe(false);
-    expect(state.items["P2-B001-Q003"]!.reason).toMatch(/written by Claude: write a new question/);
+    expect(state.items["P2-B001-Q003"]!.awaiting_stronger).toBeUndefined();
+    expect(state.items["P2-B001-Q003"]!.result.checkers_passed).toEqual([verify2, verify3]);
+  });
+});
+
+describe("a Claude question rejected only by flash-lite", () => {
+  const { verify, verify2, verify3, explain } = config.models;
+  beforeAll(() => {
+    for (const m of [verify, verify2, verify3, explain]) config.rpm[m] = 6_000_000;
+  });
+  afterAll(() => {
+    for (const m of [verify, verify2, verify3, explain]) delete config.rpm[m];
+  });
+  /** answers: what each model answers for the question (key C); a model missing from it is out of quota. */
+  const setup = () => {
+    const root = mkdtempSync(path.join(tmpdir(), "caaps-strong-"));
+    const paths = contentPaths(root);
+    mkdirSync(path.dirname(paths.taxonomy("P3")), { recursive: true });
+    writeFileSync(
+      paths.taxonomy("P3"),
+      JSON.stringify({
+        paper: "P3",
+        edition: "July, 2025",
+        topics: [{ code: "P3.C03", name: "Heads of Income", level: "chapter" }],
+      }),
+    );
+    mkdirSync(paths.batchesDir, { recursive: true });
+    writeFileSync(
+      paths.batch("P3-B001"),
+      JSON.stringify({
+        batch_id: "P3-B001",
+        paper: "P3",
+        attempt: "JAN-2027",
+        applicable_from: "JAN-2027",
+        applicable_to: "JAN-2027",
+        blueprint_version: 1,
+        prompt_version: "claude-v1",
+        model: "claude",
+        created_at: "2026-12-22T00:00:00.000Z",
+        cases: [],
+        standalone: [q({ local_id: "P3-B001-Q001", topic_code: "P3.C03", section: "IT" })],
+        skipped: [],
+      }),
+    );
+    const run = async (answers: Record<string, string | null>) => {
+      const sent: string[] = [];
+      const transport: Transport = {
+        async send(req) {
+          if (/^Key: [A-D]$/m.test(req.prompt))
+            return JSON.stringify({ results: [{ item: 1, ok: true, wrong_statement: null }] });
+          if (!(req.model in answers)) throw new QuotaStop(req.model);
+          sent.push(req.model);
+          return JSON.stringify({
+            results: [
+              { ...verdict(1), answer: answers[req.model], working: `${req.model} cites s.x` },
+            ],
+          });
+        },
+      };
+      const ctx = {
+        env: { contentDir: root, referenceDir: root },
+        paths,
+        transport: () => transport,
+      } as unknown as Ctx;
+      await check(ctx, "P3-B001");
+      const state = CheckFile.parse(JSON.parse(readFileSync(paths.check("P3-B001"), "utf8")));
+      return { sent, item: state.items["P3-B001-Q001"]! };
+    };
+    return run;
+  };
+
+  it("is held, not dropped, while no stronger checker has quota, and checked again on a later run", async () => {
+    const run = setup();
+    const first = await run({ [verify]: "B" });
+    expect(first.item.status).toBe("held");
+    expect(first.item.awaiting_stronger).toBe(true);
+    expect(first.item.reason).toMatch(/rejected only by gemini-3\.5-flash-lite/);
+    // next run with quota: flash-lite is not asked again; 3.6-flash and 3.8-flash agree, so it passes
+    const second = await run({ [verify]: "B", [verify2]: "C", [verify3]: "C" });
+    expect(second.sent).toEqual([verify2, verify3]);
+    expect(second.item.status).toBe("passed");
+    expect(second.item.awaiting_stronger).toBeUndefined();
+    expect(second.item.result.checkers_passed).toEqual([verify2, verify3]);
+  });
+
+  it("is dropped when the stronger checkers reject it too", async () => {
+    const run = setup();
+    const { item } = await run({ [verify]: "B", [verify2]: "B", [verify3]: "B" });
+    expect(item.status).toBe("dropped");
+    expect(item.reason).toContain(`${verify2} cites s.x`);
+  });
+
+  it("is held for the reviewer, with each checker's cited working, when the stronger checkers disagree", async () => {
+    const run = setup();
+    const { item } = await run({ [verify]: "B", [verify2]: "C", [verify3]: "D" });
+    expect(item.status).toBe("held");
+    expect(item.awaiting_stronger).toBeUndefined();
+    expect(item.reason).toContain(`${verify2} answered C (high): ${verify2} cites s.x`);
+    expect(item.reason).toContain(`${verify3} answered D (high): ${verify3} cites s.x`);
   });
 });
 

@@ -42,6 +42,17 @@ describe("needsCheck (MCQ batches)", () => {
   });
 });
 
+describe("needsCheck (held for a stronger checker)", () => {
+  test("a question only flash-lite rejected, waiting for 3.6-flash or 3.8-flash, is not done", () => {
+    const items = {
+      Q1: { status: "held", awaiting_stronger: true, explanation: ok },
+      Q2: { status: "dropped" },
+      Q3: { status: "passed", explanation: ok },
+    };
+    expect(needsCheck(ids, { items }, "mcq")).toBe(true);
+  });
+});
+
 describe("needsCheck (descriptive batches)", () => {
   test("a recorded question is done: the review verdict is part of the record", () => {
     const items = { Q1: { status: "passed" }, Q2: { status: "held" }, Q3: { status: "dropped" } };
