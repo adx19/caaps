@@ -1,4 +1,5 @@
 import type { PaperCode, SectionName } from "../src/lib/schema/index.ts";
+import { loadPrompt } from "./prompts.ts";
 
 /**
  * Pipeline settings. Model names and free-tier pacing live here only.
@@ -110,8 +111,10 @@ export const config = {
       edition: "July, 2025",
       applicable: { from: "JAN-2027", to: "JAN-2027" },
       applicability:
-        "Income-tax: Income-tax Act, 1961 as amended by the Finance Act, 2025 (assessment year 2026-27), including significant notifications, circulars and legislative amendments up to 31.10.2025 (ICAI statutory update for the May 2026 examination, the latest available). ICAI study material Section A, July 2025 edition, and that statutory update." +
-        " GST: CGST Act, 2017 and IGST Act, 2017 as amended by the Finance Act, 2025, including significant notifications and circulars issued and other legislative amendments made, effective up to 31.10.2025; all the amendments made by the Finance Act, 2025 apply (cut-off and Finance Act, 2025 status from the ICAI statutory update for the May 2026 examination, the latest available). ICAI study material Section B, July 2025 edition (amended up to 30.04.2025), with the Finance Act, 2025 amendments given at the end of its chapters, and that statutory update.",
+        "Income-tax: Income-tax Act, 1961 as amended by the Finance Act, 2025 (assessment year 2026-27), including significant notifications and circulars issued up to 30.6.2026 (ICAI RTP for the January 2027 examination). ICAI study material Section A, July 2025 edition, and the ICAI statutory updates (the latest in hand is for the May 2026 examination, up to 31.10.2025)." +
+        " GST: CGST Act, 2017 and IGST Act, 2017 as amended by the Finance Act, 2025, including significant notifications and circulars issued and other legislative amendments made, effective up to 30.6.2026 (ICAI RTP for the January 2027 examination); all the amendments made by the Finance Act, 2025 apply. ICAI study material Section B, July 2025 edition (amended up to 30.04.2025), with the Finance Act, 2025 amendments given at the end of its chapters, and the ICAI statutory updates (the latest in hand is for the May 2026 examination, up to 31.10.2025)." +
+        "\n\n" +
+        loadPrompt("p3-law-facts").text,
       statutoryUpdates: [
         "P3-Statutory-Update-May-2026-P-1.pdf",
         "P3-Statutory-Update-May-2026-P-2.pdf",
